@@ -37,6 +37,21 @@ def inspect_vrm(path,up,out,env,allow_no_springs=False):
         subprocess.run(args,cwd=up,env=env,stdout=log,stderr=subprocess.STDOUT,check=True,timeout=180)
     return json.loads(report.read_text(encoding="utf8"))
 
+def required_expression_presets(version):
+    if version==0:return {"a","i","u","e","o","blink","blink_l","blink_r","joy","angry","sorrow","fun"}
+    if version==1:return {"aa","ih","ou","ee","oh","blink","blinkLeft","blinkRight","happy","angry","sad","relaxed","surprised"}
+    raise ValueError("Unsupported VRM version")
+
+def check_expression_presets(result,version):
+    presets=result.get("expressions",{}).get("preset")
+    if not isinstance(presets,list) or any(not isinstance(p,str) for p in presets):
+        raise RuntimeError("Native expression preset list missing")
+    required=required_expression_presets(version)
+    missing=sorted(required-set(presets))
+    duplicate=sorted({p for p in presets if presets.count(p)>1})
+    if missing or duplicate:raise RuntimeError("Native VRM preset definitions invalid: missing="+str(missing)+" duplicate="+str(duplicate))
+    return {"required":sorted(required),"present":sorted(presets),"missing":missing,"duplicate":duplicate}
+
 def check_inspection(result,path,title,version):
     if result.get("ok") is not True or result.get("findings")!=[] or result.get("sha256")!=digest(path) or result.get("size_bytes")!=Path(path).stat().st_size or result.get("vrm_version")!=("1.0" if version==1 else "0.0") or result.get("title")!=title:
         raise RuntimeError("Independent VRM inspection failed")
@@ -44,7 +59,7 @@ def check_inspection(result,path,title,version):
         raise RuntimeError("VRM required content missing")
     if result["humanoid"]["missing_required"] or result["humanoid"]["invalid_references"]:
         raise RuntimeError("VRM humanoid invalid")
-    if not any(result["expressions"].values()):raise RuntimeError("VRM expressions missing")
+    return check_expression_presets(result,version)
 
 def publish_pair(paths,out,receipts):
     """Exclusive creation and verify both files; remove only files created here on error."""
@@ -90,7 +105,7 @@ async def export_pair(call,out,lab,inspect,version=1):
         # Bald or rigid hair can have no springs; expression/humanoid checks remain strict.
         info=await asyncio.to_thread(inspect,paths[1],not hair)
         report["inspection"]=info;persist()
-        check_inspection(info,paths[1],stem,version)
+        report['expression_definitions']=check_inspection(info,paths[1],stem,version);persist()
         await status(call,token)
         assert_snapshot(before,await snapshot(call,token))
         if groups!=type_counts(await inventory(call,token)) or hair!=await hair_geometry(call,token):raise RuntimeError("Export altered assembled model statistics")
