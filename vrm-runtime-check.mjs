@@ -26,6 +26,8 @@ let browser;
 try {
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage();
+ page.on('console',msg=>console.log('[browser '+msg.type()+'] '+msg.text()));
+ page.on('pageerror',err=>console.error('[browser exception]',err.stack||String(err)));
  page.on('pageerror',err=>console.error('Browser error:',err.stack||String(err)));
  page.on('requestfailed',req=>console.error('Request failed:',req.url(),req.failure()?.errorText));
  const origin='http://127.0.0.1:'+server.address().port;
@@ -91,4 +93,8 @@ try {
  report.scope='CPU scene update; actual loader, morph and spring joints, not visual rendering or collision certification';
  await writeFile(reportPath,JSON.stringify(report,null,2));
  if(!report.passed)process.exitCode=4;
+}catch(err){
+ console.error(err.stack||String(err));
+ await writeFile(reportPath,JSON.stringify({passed:false,sha256,error:String(err),stack:err.stack},null,2));
+ process.exitCode=4;
 }finally{if(browser)await browser.close();await new Promise(ok=>server.close(ok))}
