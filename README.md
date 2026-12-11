@@ -36,3 +36,6 @@ OS・ブラウザ自体のキャッシュなどはアプリによる完全な制
 
 ## イラスト顔解析
 初回 setup.cmd の後に setup-anime.cmd を実行すると、hystsの公開済み anime-face-detector 0.1.0 とそのモデルを別環境に導入します。画面の画像種類をイラストに変更してください。顔28点の推論を公開ライブラリへ委譲します。CPU版を使用。モデル取得後の顔解析はオフライン設定です。動作・精度は未検証。詳細は docs/UPSTREAM.md。
+
+## VRoid連携の準備
+setup-vroid.cmd は既存の正規VRoid Studioの場所を確認し、上流VRoid Character MCPを engine/ に取得して、その prepare_lab.py と doctor.py を実行します。取得コミットを記録します。Node.js・Python環境もローカルに置きます。vroid-mcp.cmd は上流のstdioサーバー起動用です。画像からパラメータへの自動変換はまだ接続されていません。VRoid本体の実機検証は未実施です。
