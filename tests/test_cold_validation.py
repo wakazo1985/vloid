@@ -1,7 +1,7 @@
 import asyncio,tempfile,unittest,json
 from pathlib import Path
 from PIL import Image
-from cold_validation import raster_snapshot,layer_digest,native_pid,verify_cold,prepare_cold
+from cold_validation import raster_snapshot,layer_digest,stack_digest,native_pid,verify_cold,prepare_cold
 from native_validation import same
 from native_output import digest
 
@@ -16,7 +16,7 @@ class ColdTests(unittest.TestCase):
             async def call(name,args):
                 b={"model_token":"t"}
                 if name=="list_texture_regions":return {**b,"regions":[{"region_id":"r","part":"Tops","native_type":"Clothing.Tops"}]}
-                if name=="list_texture_layers":return {**b,"region_id":"r","layers":[row],"images":[{"image_id":key,"image":image,"order":"bottom_to_top","layer_ids":["l"]}]}
+                if name=="list_texture_layers":return {**b,"region_id":"r","layers":[row],"images":[{"image_id":key,"image":image,"order":"bottom_to_top","layer_ids":["l"],"stack_sha256":stack_digest([row])}]}
                 if name=="export_texture_layer":return {**b,"path":str(p),"sha256":digest(p),"bytes":p.stat().st_size,"region_id":"r","layer":dict(row)}
                 raise AssertionError(name)
             before=asyncio.run(raster_snapshot(call,"t",lab))
