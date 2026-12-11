@@ -4,7 +4,7 @@ Every trial is an actual native export; never patch the delivered VRM.
 import asyncio,copy,json,subprocess,uuid
 from pathlib import Path
 from assembly import status,hair_geometry
-from face_body_fit import payload,equal_value,save_json,number
+from face_body_fit import payload,equal_value,save_json,number,list_domain
 from outfit_fit import scoped_parameters
 from native_output import check_file,digest
 from runtime_validation import verify_collider_quality,verify_mesh_quality
@@ -47,10 +47,59 @@ def exported_stiffness_changes(before,after):
             changes.append({"index":k[0],"name":k[1],"child":k[2],"before":x["stiffness"],"after":y["stiffness"]})
     return changes
 
+def native_params(state,option):
+    if option.get("domain","hair_bones")=="general":return state["general"]
+    return state["hair_physics"][option["category"]]["parameters"]
+
+# Exact native properties from pinned MCP agent/parameters.js.
+GENERAL_SPRING_PREFIX="general/SpringBonePropertyEditor/"
+GENERAL_AMPLITUDES={GENERAL_SPRING_PREFIX+name+"/Amplitude" for name in ("ClothingParameterSet","AccessoryParameterSet","BodyParameterSet")}
+GENERAL_ERROR_REDUCTION=GENERAL_SPRING_PREFIX+"ErrorReduction"
+
+def general_candidates(rows):
+    for p in rows:
+        ident=p.get("id")
+        if not p.get("editable") or p.get("persistent") is False or p.get("alias_of"):continue
+        old=p.get("value")
+        if ident==GENERAL_ERROR_REDUCTION and old is False:
+            yield {"domain":"general","id":ident,"old":False,"new":True,"property":"error_reduction"}
+        if ident not in GENERAL_AMPLITUDES:continue
+        lo,hi=p.get("min"),p.get("max")
+        if not all(number(v) for v in (old,lo,hi)) or not lo<=old<=hi or hi<=lo:continue
+        new=max(lo,old-.1*(hi-lo))
+        # Never set a positive amplitude to zero.
+        if new>0 and not equal_value(old,new):
+            yield {"domain":"general","id":ident,"old":old,"new":new,"property":"amplitude"}
+
+def native_value_equal(a,b):
+    if isinstance(a,bool) or isinstance(b,bool):return type(a) is type(b) and a==b
+    return equal_value(a,b)
+
+def exported_control_changes(before,after,option):
+    if not isinstance(option,dict) or option.get("property","stiffness")=="stiffness":
+        return exported_stiffness_changes(before,after)
+    # VRoid's amplitude/error reduction export mapping is not documented.
+    # Require measured exported runtime settings changes; do not assume
+    # which joint or parameter will change, and do not accept disappearance.
+    def keyed(r):
+        rows=r["spring"]["joints"]
+        out={(j["index"],j["name"],j.get("child")):j for j in rows}
+        if len(out)!=len(rows):raise RuntimeError("Duplicate spring identity")
+        return out
+    a,b=keyed(before),keyed(after)
+    if a.keys()!=b.keys():return []
+    out=[]
+    for k,j in a.items():
+        x,y=j.get("settings",{}),b[k].get("settings",{})
+        if not x or x.keys()!=y.keys():return []
+        delta={f:{"before":x[f],"after":y[f]} for f in x if x[f]!=y[f]}
+        if delta:out.append({"index":k[0],"name":k[1],"child":k[2],"settings":delta})
+    return out
+
 def expected_native_state(baseline,option,key):
     expected=copy.deepcopy(baseline)
-    params=expected["hair_physics"][option["category"]]["parameters"]
-    if option["id"] not in params or not equal_value(params[option["id"]],option["old"]):
+    params=native_params(expected,option)
+    if option["id"] not in params or not native_value_equal(params[option["id"]],option["old"]):
         raise RuntimeError("Native trial target does not match baseline")
     params[option["id"]]=option[key]
     return expected
@@ -125,10 +174,10 @@ async def cumulative_trials(initial,options,apply,measure,restore,record,max_tri
             try:
                 await apply(option)
                 report=await measure(attempted)
-                changed=exported_stiffness_changes(current,report)
+                changed=exported_control_changes(current,report,option)
                 retain=bool(changed) and motion_preserved(initial,report) and improves(current,report)
                 if retain:kept.append(option)
-                record({"trial":attempted,"option":option,"retained":retain,"exported_stiffness_changes":changed,"collider":report["spring"].get("collision_status"),"mesh":report["mesh_intersections"].get("status")})
+                record({"trial":attempted,"option":option,"retained":retain,"exported_control_changes":changed,"collider":report["spring"].get("collision_status"),"mesh":report["mesh_intersections"].get("status")})
                 if retain:
                     current=report
                     if quality(current):
@@ -144,7 +193,7 @@ async def cumulative_trials(initial,options,apply,measure,restore,record,max_tri
 async def repair_native_physics(call,root,out,lab,env,version):
     root,out,lab=map(Path,(root,out,lab))
     directory=out/"stage11-physics-trials";directory.mkdir(exist_ok=False)
-    receipt={"status":"incomplete","trials":[],"limitations":["Bounded cumulative native stiffness trials, not a native-to-export ID map. Full runtime and cold reopen still required."]}
+    receipt={"status":"incomplete","trials":[],"limitations":["Bounded cumulative native spring-property trials, not a full native-to-export ID map. Full runtime and cold reopen still required."]}
     def persist():save_json(directory/"report.json",receipt)
     def record(entry):receipt["trials"].append(entry);persist()
     persist()
@@ -172,26 +221,33 @@ async def repair_native_physics(call,root,out,lab,env,version):
         return data
     baseline=await collect(call,token)
     expected=copy.deepcopy(baseline)
+    async def read_controls(option):
+        if option.get("domain")=="general":return await list_domain(call,"general",token)
+        return await scoped_parameters(call,token,"hair_bones",category=option["category"])
     async def write(option,key):
-        rows=await scoped_parameters(call,token,"hair_bones",category=option["category"])
+        rows=await read_controls(option)
         p=next((x for x in rows if x["id"]==option["id"]),None)
         if p is None or p.get("editable") is not True:raise RuntimeError("Physics native control identity lost")
         value=option[key]
         if key=="new":
             same(expected,await collect(call,token),"physics_before_trial")
-            if not equal_value(p.get("value"),option["old"]):raise RuntimeError("Stale native physics candidate")
-        if not equal_value(p.get("value"),value):
-            r=payload(await call("set_parameters",{"expected_model":token,"domain":"hair_bones","category":option["category"],"changes":[{"id":option["id"],"value":value}]}))
+            if not native_value_equal(p.get("value"),option["old"]):raise RuntimeError("Stale native physics candidate")
+        if not native_value_equal(p.get("value"),value):
+            args={"expected_model":token,"domain":option.get("domain","hair_bones"),"changes":[{"id":option["id"],"value":value}]}
+            if args["domain"]=="hair_bones":args["category"]=option["category"]
+            r=payload(await call("set_parameters",args))
             if r.get("model_token")!=token or r.get("ok") is not True or r.get("settled") is not True or {v.get("id") for v in r.get("applied",[])}!={option["id"]}:raise RuntimeError("Physics native write unconfirmed")
-        after=await scoped_parameters(call,token,"hair_bones",category=option["category"])
-        if not any(x["id"]==option["id"] and equal_value(x.get("value"),value) for x in after):raise RuntimeError("Physics native readback differs")
-        expected["hair_physics"][option["category"]]["parameters"][option["id"]]=value
+        after=await read_controls(option)
+        if not any(x["id"]==option["id"] and native_value_equal(x.get("value"),value) for x in after):raise RuntimeError("Physics native readback differs")
+        native_params(expected,option)[option["id"]]=value
         same(expected,await collect(call,token),"physics_after_"+key)
     try:
         initial=await measure(0)
         same(baseline,await collect(call,token),"physics_baseline_export")
         options=[]
         if not quality(initial):
+            # General controls are few and must not be starved by the hair list.
+            options.extend(general_candidates(await list_domain(call,"general",token)))
             for cat in sorted({g["category"] for g in await hair_geometry(call,token)}):
                 options.extend(candidates(cat,await scoped_parameters(call,token,"hair_bones",category=cat)))
         receipt["initial"]={"collider":initial["spring"].get("collision_status"),"mesh":initial["mesh_intersections"].get("status")}

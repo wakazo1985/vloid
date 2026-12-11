@@ -1,5 +1,5 @@
 import asyncio,unittest
-from physics_repair import bounded_trials,motion_preserved,candidates,exported_stiffness_changes,expected_native_state,cumulative_trials,improves
+from physics_repair import bounded_trials,motion_preserved,candidates,exported_stiffness_changes,expected_native_state,cumulative_trials,improves,general_candidates,exported_control_changes,GENERAL_ERROR_REDUCTION,GENERAL_AMPLITUDES
 
 def report(clear,rot=.2,stiffness=None):
     if stiffness is None:stiffness=.6 if clear else .5
@@ -80,3 +80,23 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         async def measure(i):return after
         r=await cumulative_trials(before,[1],apply,measure,restore,lambda x:None)
         self.assertEqual(r["status"],"unresolved");self.assertEqual(state,[])
+
+    def test_general_native_controls_have_exact_ids_and_keep_amplitude_positive(self):
+        aid=sorted(GENERAL_AMPLITUDES)[0]
+        rows=[{"id":aid,"editable":True,"value":50,"min":0,"max":100},{"id":GENERAL_ERROR_REDUCTION,"editable":True,"value":False},{"id":"general/Other/Amplitude","editable":True,"value":50,"min":0,"max":100}]
+        opts=list(general_candidates(rows))
+        self.assertEqual(len(opts),2)
+        self.assertEqual(opts[0]["new"],40)
+        self.assertIs(opts[1]["new"],True)
+        expected=expected_native_state({"general":{GENERAL_ERROR_REDUCTION:False,"unrelated":1}},opts[1],"new")
+        self.assertIs(expected["general"][GENERAL_ERROR_REDUCTION],True)
+        self.assertEqual(expected["general"]["unrelated"],1)
+        rows[0]["value"]=5
+        self.assertFalse(any(x["id"]==aid for x in general_candidates(rows)))
+
+    def test_general_control_requires_actual_exported_change(self):
+        a,b=report(False),report(False)
+        opt={"property":"amplitude"}
+        self.assertEqual(exported_control_changes(a,b,opt),[])
+        b["spring"]["joints"][0]["settings"]["drag"]=.5
+        self.assertEqual(exported_control_changes(a,b,opt)[0]["settings"],{"drag":{"before":.4,"after":.5}})

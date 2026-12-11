@@ -96,6 +96,12 @@ def _verify_vrm_runtime(root,out,export_report,env):
     r["rig_acceptance"]=verify_rig_evidence(r,export_report["vrm_version_requested"],export_report["inspection"]["spring_bone"]["chains"])
     native=json.loads((out/"stage12-validation.json").read_text(encoding="utf8"))
     r["native_physics_inventory"]=native_physics_inventory(native,r["spring"],r.get("spring_targets"))
+    trial_path=out/"stage11-physics-trials"/"report.json"
+    if trial_path.is_file():
+        trial=json.loads(trial_path.read_text(encoding="utf8"))
+        r["native_physics_inventory"]["correction_evidence"]={"status":trial.get("status"),"accepted_options":trial.get("result",{}).get("options",[]),
+            "observed_control_changes":[{"option":x.get("option"),"exported_changes":x.get("exported_control_changes",[]),"retained":x.get("retained",False)} for x in trial.get("trials",[])],
+            "scope":"Empirical export-setting response, not exclusive mesh ownership"}
     verify_face_evidence(out,r)
     from detail_diagnostics import run_capture
     python=root/"runtime/venv/Scripts/python.exe"
