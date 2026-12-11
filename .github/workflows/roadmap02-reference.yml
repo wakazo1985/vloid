@@ -1,0 +1,29 @@
+name: Roadmap 02 - landmark reference regression
+on:
+  push:
+    paths:
+      - 'tests/roadmap02_reference.py'
+      - '.github/workflows/roadmap02-reference.yml'
+  workflow_dispatch:
+jobs:
+  face-reference:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare existing runtime
+        shell: powershell
+        run: ./setup.ps1
+      - name: Compare 478 landmarks against Google fixture
+        shell: powershell
+        run: |
+          & ./runtime/uv/uv.exe pip install --python ./runtime/venv/Scripts/python.exe "protobuf==5.29.5"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./runtime/venv/Scripts/python.exe tests/roadmap02_reference.py
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roadmap02-face-reference
+          path: output/roadmap02/face-reference-results.json
+          if-no-files-found: warn
