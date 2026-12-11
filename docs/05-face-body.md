@@ -13,8 +13,10 @@
 
 ## 検証
 - 初回の工程05模擬MCPテスト8件: run 48755899382 の該当ステップ成功。実機の代用ではない。
-- 追加のF00/M00検査を含む追試: https://github.com/wakazo1985/vloid/actions/runs/48756099615
-- Qwen3-VL実画像＋ツール呼び出し・テンプレート選択・構造化パラメーター提案の再試験: https://github.com/wakazo1985/vloid/actions/runs/48756130957 。結果未確定。テスト用カタログは架空のfixtureであり、実VRoid IDや画質を実証しない。
+- 追加のF00/M00検査を含む追試: https://github.com/wakazo1985/vloid/actions/runs/48756099615 および 48756130907 は全ステップ成功。工程05の9件の検査、既存テスト、ランタイム・SDKのimport検査、工程04の実写真解析も成功。
+- Qwen3-VL実画像＋ツール呼び出し・テンプレート選択・構造化パラメーター提案の再試験: https://github.com/wakazo1985/vloid/actions/runs/48756130957 。確認時点でモデル準備中、推論結果未確定。テスト用カタログは架空のfixtureであり、実VRoid IDや画質を実証しない。
 
 ## 未確認事項
 実際のQwen推論とMCP連携、個別ネイティブ編集、顔と目の造形一致、身体比率の精度は未確認。目のテクスチャの再現は08、画像比較による自動修正は10、実機総合検証は14。工程05はコード実装済みだが、追加の接続検査結果が残る。
+## 接続契約の再確認
+Pydantic AI v2.80.0 の公開ソースで MCPToolset.direct_call_tool の引数、構造化応答のdictへの変換、ネストされたセッションの参照カウント管理を確認した。固定版VRoidの runtime_edit.py、bridge.py、agent/parameters.js、agent/operations.js にて mode/model_token、パラメーター範囲・editable、settled と applied の戻り値を照合した。ソース照合は実機での連携成功の証明ではない。
