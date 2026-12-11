@@ -7,7 +7,11 @@ import {checkExpressions} from '../vrm-expression-check.mjs';
 const names=['aa','ih','ou','ee','oh','blink','blinkLeft','blinkRight','happy','angry','sad','relaxed','surprised','lookLeft','lookRight','lookUp','lookDown'];
 function fixture({version=1,omit=[],sharedBlink=false,zero=[],override=true}={}){
  const manager=new VRMExpressionManager();
- const mesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial());
+ const geometry=new THREE.BufferGeometry();
+ geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(names.length*3),3));
+ geometry.morphTargetsRelative=true;
+ geometry.morphAttributes.position=names.map((n,i)=>{const p=new Float32Array(names.length*3);p[3*i]=.01;return new THREE.Float32BufferAttribute(p,3);});
+ const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial());
  mesh.morphTargetInfluences=names.map(()=>0);
  for(const [i,name] of names.entries()){
   if(omit.includes(name)||version===0&&name==='surprised')continue;
@@ -41,6 +45,8 @@ test('missing or zero mouth must fail even when all other expressions move',()=>
  for(const f of [fixture({omit:['ou']}),fixture({zero:['oh']})])assert.equal(f.run().passed,false);
 });
 test('same left/right blink fails',()=>assert.equal(fixture({sharedBlink:true}).run().passed,false));
+test('nonzero weight without geometry fails',()=>{const f=fixture();f.mesh.geometry.morphAttributes.position[names.indexOf('aa')].array.fill(0);assert.equal(f.run().passed,false);});
+test('different indices with identical geometry fail',()=>{const f=fixture();f.mesh.geometry.morphAttributes.position[names.indexOf('blinkRight')]=f.mesh.geometry.morphAttributes.position[names.indexOf('blinkLeft')];assert.equal(f.run().passed,false);});
 test('missing eye direction fails',()=>assert.equal(fixture({omit:['lookUp']}).run().passed,false));
 test('actual nonrestoring or incorrect blend response fails',()=>{
  const f=fixture();const update=f.vrm.update;
