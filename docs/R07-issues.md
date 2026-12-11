@@ -13,9 +13,9 @@
 | 07-07 | 髪メッシュ所有関係 | native_unverified |
 | 07-08 | 衣装個別照合 | native_unverified |
 | 07-09 | 装飾個別照合 | native_unverified |
-| 07-10 | 静的対象の除外根拠 | partial |
+| 07-10 | 静的対象の除外根拠 | partial — exact isolated removal + common rigid humanoid binding; static hair intent unresolved |
 | 07-11 | 揺れ対象のSpringBone欠落 | implemented — native BoneCount / export ownership mismatch gate |
-| 07-12 | Collider未割当判定 | partial |
+| 07-12 | Collider未割当判定 | implemented — optional collider requires full tested mesh evidence |
 | 07-13 | 共有骨格制御 | partial — isolated geometry corroboration required |
 | 07-14 | VRM0 Collider貫通 | sample_failure |
 | 07-15 | VRM1 Collider貫通 | sample_failure |
@@ -29,7 +29,7 @@
 | 07-23 | 衣装装飾個別修正 | native_unverified |
 | 07-24 | 形状起因交差修正 | partial |
 | 07-25 | 候補取りこぼし | partial |
-| 07-26 | 調整幅と揺れ維持 | open |
+| 07-26 | 調整幅と揺れ維持 | partial — displacement + rotation retained; limits still provisional |
 | 07-27 | 完全復旧 | partial |
 | 07-28 | 貫通解消実証 | native_unverified |
 | 07-29 | 未照合時の合否 | implemented |

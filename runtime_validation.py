@@ -143,7 +143,7 @@ def classify_target_coverage(inventory,report):
     for t in targets:
         if t["kind"]!="hair" or t.get("status")!="shared_control_pending":continue
         indices=set(t.get("runtime_joints",[]))
-        related=[g for g in targets if g["kind"]=="hair_geometry" and g.get("category")==t.get("category") and g.get("status")=="observed_control_response" and set(g.get("runtime_joints",[]))==indices]
+        related=[g for g in targets if g["kind"]=="hair_geometry" and g.get("category")==t.get("category") and g.get("status")=="observed_control_response" and set(g.get("runtime_joints",[]))==indices and isinstance(g.get("native",{}).get("transferable_id"),str) and t["id"].startswith(g["native"]["transferable_id"]+"/")]
         if len(related)==1 and indices and all(i in springs and springs[i].get("motion")=="observed" and springs[i].get("settled") for i in indices):
             t["status"]="observed_control_response"
             t["ownership"]="shared_control_corroborated_by_isolated_geometry"
@@ -200,6 +200,13 @@ def _verify_vrm_runtime(root,out,export_report,env):
                         target["runtime_meshes"]=[mesh_by_key[k]["index"] for k in item["mesh_keys"]]
                         if not item["joint_keys"]:
                             target["static_evidence"]={"reason":"Exact native target removal eliminated only non-spring-influenced geometry; all remaining export identities and checkpoint restoration verified","intent":"not_established"}
+                            rigid=[mesh_by_key[k].get("rigid_humanoid_binding") for k in item["mesh_keys"]]
+                            # A single common humanoid attachment on every
+                            # removed mesh is positive evidence of a rigid item.
+                            if kind in ("clothing_item","accessory") and rigid and all(rigid) and len(set(rigid))==1:
+                                target["status"]="static_verified"
+                                target["static_evidence"].update(intent="rigid_construction_observed",rigid_humanoid_binding=rigid[0])
+                                r["native_physics_inventory"]["static_exemptions"].append({"kind":kind,"id":target["id"],**target["static_evidence"]})
             if kind!="hair":continue
             g=groups.get((target["category"],target["id"]))
             if not g or g.get("status") not in ("observed_control_response","shared_or_ambiguous_control_response") or not g.get("restored_export_verified"):continue
@@ -216,12 +223,17 @@ def _verify_vrm_runtime(root,out,export_report,env):
     inventory=r["native_physics_inventory"]
     inventory.update(classify_target_coverage(inventory,r))
     no_collider=[]
+    full_frames=r["spring"].get("mesh_sampling")=="all_240_frames_per_driver" and all({f["frame"] for f in r["mesh_intersections"]["frames"] if f["driver"]==d and f["mode"]=="dynamic"}==set(range(240)) for d in ("head","spine","hips"))
     for j in r["spring"].get("joints",[]):
         if j.get("collision_status")!="no_colliders":continue
         affected=next((x["meshes"] for x in r.get("spring_targets",{}).get("joint_targets",[]) if x["index"]==j["index"]),[])
-        no_collider.append({"index":j["index"],"affected_meshes":[m["index"] for m in affected],"status":"unconfirmed",
-            "reason":"Collider groups are optional in VRM; mesh-level proof and intended coverage still required"})
-    r["r07_coverage"]={"status":"unconfirmed" if inventory["unresolved_targets"] or inventory["unowned_runtime_joints"] or no_collider or r.get("spring_targets",{}).get("status")=="unassociated_joints_present" or r["native_body_correspondence"]["status"]!="observed" else "observed",
+        indices=[m["index"] for m in affected]
+        pairs=[p for p in r["mesh_intersections"]["pairs"] if p["a"] in indices or p["b"] in indices]
+        self_rows=[p for p in r["mesh_intersections"].get("self_intersections",[]) if p["index"] in indices]
+        checked=full_frames and bool(indices) and bool(pairs) and {p["index"] for p in self_rows}==set(indices) and all(p["samples"]==721 and p.get("neutral") is False and not p["new_intersection_samples"] for p in pairs+self_rows)
+        no_collider.append({"index":j["index"],"affected_meshes":indices,"status":"mesh_test_clear" if checked else "unconfirmed",
+            "reason":"Collider groups optional; require full tested motion without neutral or dynamic mesh intersection, not proof beyond tested poses"})
+    r["r07_coverage"]={"status":"unconfirmed" if not full_frames or inventory["unresolved_targets"] or inventory["unowned_runtime_joints"] or any(x["status"]!="mesh_test_clear" for x in no_collider) or r.get("spring_targets",{}).get("status")=="unassociated_joints_present" or r["native_body_correspondence"]["status"]!="observed" else "observed",
         "collider_absence":no_collider,
         "unresolved_target_count":len(inventory["unresolved_targets"]),
         "unowned_runtime_joints":inventory["unowned_runtime_joints"],

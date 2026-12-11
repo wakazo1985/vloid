@@ -59,7 +59,9 @@ try {
   const jointIdentities=jointObjects.map((j,index)=>({index,key:JSON.stringify([exportPath(j.bone),j.child?exportPath(j.child):null]),name:j.bone.name,child:j.child?.name??null}));
   async function exportInventory(){
    vrm.scene.updateMatrixWorld(true);
-   const rows=[],boneRows=new Map();const objects=[];vrm.scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)objects.push(o);});
+   const rows=[],boneRows=new Map();
+   const humanoidRaw=new Set(Object.values(vrm.humanoid.rawHumanBones).map(x=>x.node));
+   const objects=[];vrm.scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)objects.push(o);});
    const jointByBone=new Map();
    for(const [index,j] of jointObjects.entries()){const ids=jointByBone.get(j.bone)||[];ids.push(jointIdentities[index].key);jointByBone.set(j.bone,ids);}
    for(const [index,o] of objects.entries()){
@@ -76,6 +78,13 @@ try {
     const used=new Set(),influence=b=>{for(let q=b;q;q=q.parent)for(const key of jointByBone.get(q)||[])used.add(key);};
     influence(o);const weighted=new Set();
     if(w&&ix&&o.skeleton)for(let i=0;i<w.count;i++)for(const k of ['getX','getY','getZ','getW'])if(w[k](i)>1e-6)weighted.add(ix[k](i));
+    let rigidBone=null;
+    if(o.isSkinnedMesh&&weighted.size===1&&w&&ix){
+     const i=[...weighted][0],b=o.skeleton.bones[i];
+     if(humanoidRaw.has(b)&&Array.from({length:w.count},(_,n)=>['getX','getY','getZ','getW'].reduce((sum,k)=>sum+(ix[k](n)===i?w[k](n):0),0)).every(s=>Math.abs(s-1)<=.001))rigidBone=b;
+    }else if(!o.isSkinnedMesh){
+     for(let p=o.parent;p;p=p.parent)if(humanoidRaw.has(p)){rigidBone=p;break;}
+    }
     for(const i of weighted){
      const bone=o.skeleton.bones[i];influence(bone);
      const key=exportPath(bone);
@@ -83,7 +92,7 @@ try {
      if(!row.ancestors.length)for(let q=bone.parent;q&&q!==vrm.scene;q=q.parent)row.ancestors.push(exportPath(q));
      row.mesh_indices.push(index);boneRows.set(bone,row);
     }
-    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,rest_world_sha256:worldHash,bones:(o.skeleton?.bones||[]).map(exportPath),joint_keys:[...used].sort()});
+    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,rest_world_sha256:worldHash,rigid_humanoid_binding:rigidBone?exportPath(rigidBone):null,bones:(o.skeleton?.bones||[]).map(exportPath),joint_keys:[...used].sort()});
    }
    return {joints:jointIdentities,meshes:rows,weighted_bones:[...boneRows.values()]};
   }

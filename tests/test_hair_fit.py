@@ -78,3 +78,16 @@ class HairTests(unittest.TestCase):
             return {"model_token":"t","membership_complete":True,"groups":[]}
         self.assertEqual(asyncio.run(clear_hair(call,"t",lambda *a:None))["groups"],0)
 if __name__=="__main__":unittest.main()
+
+class HairPhysicsCoverageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_unedited_group_generated_existing_preset_preserved(self):
+        from hair_fit import ensure_hair_bones
+        state={"HairFront":[{"id":"existing"}],"HairBack":[]};writes=[]
+        async def call(name,args):
+            cat=args["category"]
+            if name=="list_hair_bone_groups":return {"model_token":"t","groups":state[cat]}
+            if name=="generate_hair_bones":
+                self.assertEqual(args["expected_model"],"t");writes.append(cat);state[cat]=[{"id":"new"}];return {"model_token":"t","settled":True}
+            raise AssertionError(name)
+        r=await ensure_hair_bones(call,"t",[{"category":c,"strand_count":2} for c in state],set(),lambda *a:None)
+        self.assertEqual(writes,["HairBack"]);self.assertEqual(r["HairFront"]["groups"],[{"id":"existing"}])

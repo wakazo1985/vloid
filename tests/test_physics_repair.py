@@ -246,3 +246,9 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         from runtime_validation import native_physics_inventory
         r=native_physics_inventory({"before":{"hair_targets":[],"worn_clothing":[],"accessories":{}}},{"chains":[]})
         self.assertEqual(r["native_targets"],[])
+
+    def test_preserve_actual_tail_displacement_not_only_rotation(self):
+        a,b=report(False),report(True)
+        a["spring"]["joints"][0]["max_tail_displacement"]=.04
+        b["spring"]["joints"][0]["max_tail_displacement"]=.005
+        self.assertFalse(motion_preserved(a,b))

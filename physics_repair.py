@@ -26,6 +26,10 @@ def motion_preserved(before,after):
         if q.get("motion")!="observed" or not q.get("settled") or not q.get("finite"):return False
         old,new=j.get("max_rotation"),q.get("max_rotation")
         if not number(old) or not number(new) or new<.5*old:return False
+        # Keep actual displacement evidence too when supplied by the runtime.
+        before_tail,after_tail=j.get("max_tail_displacement"),q.get("max_tail_displacement")
+        if before_tail is not None or after_tail is not None:
+            if not number(before_tail) or not number(after_tail) or after_tail<.5*before_tail:return False
     return True
 
 def exported_stiffness_changes(before,after):
@@ -316,7 +320,7 @@ async def cumulative_trials(initial,options,apply,measure,restore,record,max_tri
                 changed=exported_control_changes(current,report,option)
                 retain=bool(changed) and motion_preserved(initial,report) and improves(current,report)
                 if retain:kept.append(option)
-                record({"trial":attempted,"option":option,"retained":retain,"exported_control_changes":changed,"collider":report["spring"].get("collision_status"),"mesh":report["mesh_intersections"].get("status")})
+                record({"trial":attempted,"option":option,"retained":retain,"motion_preserved":motion_preserved(initial,report),"exported_control_changes":changed,"collider":report["spring"].get("collision_status"),"mesh":report["mesh_intersections"].get("status")})
                 if retain:
                     current=report
                     if quality(current):
@@ -487,7 +491,7 @@ async def repair_native_physics(call,root,out,lab,env,version):
             receipt["worn_mapping"]=await probe_worn_targets(targets,final_report,remove,measure,reopen,record_item)
             same(final_state,await collect(call,token),"physics_worn_mapping_restored")
         return receipt
-    except Exception as exc:
+    except (Exception,asyncio.CancelledError) as exc:
         receipt["error"]=repr(exc)
         if receipt["status"] not in ("unresolved","budget_exhausted"):receipt["status"]="failed"
         # A later failed mapping or repeat export invalidates the whole
@@ -496,9 +500,9 @@ async def repair_native_physics(call,root,out,lab,env,version):
         for option in reversed(accepted_options):
             try:await write(option,"old")
             except Exception as error:rollback_errors.append({"option":option,"error":repr(error)})
-        if accepted_options:
-            try:same(baseline,await collect(call,token),"physics_failed_transaction_restore")
-            except Exception as error:rollback_errors.append({"error":repr(error)})
-            receipt["late_failure_rollback"]={"status":"failed" if rollback_errors else "restored","errors":rollback_errors}
+        try:same(baseline,await collect(call,token),"physics_failed_transaction_restore")
+        except Exception as error:rollback_errors.append({"error":repr(error)})
+        receipt["late_failure_rollback"]={"status":"failed" if rollback_errors else "restored","errors":rollback_errors}
+        if rollback_errors:receipt["status"]="recovery_required"
         raise
     finally:persist()

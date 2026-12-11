@@ -81,7 +81,7 @@ class CoverageIntentTests(unittest.TestCase):
         self.assertEqual(r["unowned_runtime_joints"],[7])
     def test_shared_control_requires_independent_geometry_evidence(self):
         from runtime_validation import classify_target_coverage
-        inv={"native_targets":[{"kind":"hair","category":"HairFront","id":"a","status":"shared_control_pending","runtime_joints":[0]},{"kind":"hair_geometry","category":"HairFront","status":"observed_control_response","runtime_joints":[0]}]}
+        inv={"native_targets":[{"kind":"hair","category":"HairFront","id":"t/a","status":"shared_control_pending","runtime_joints":[0]},{"kind":"hair_geometry","category":"HairFront","native":{"transferable_id":"t"},"status":"observed_control_response","runtime_joints":[0]}]}
         r=classify_target_coverage(inv,{"spring":{"joints":[{"index":0,"motion":"observed","settled":True}]}})
         self.assertEqual(r["unresolved_targets"],[]);self.assertEqual(inv["native_targets"][0]["ownership"],"shared_control_corroborated_by_isolated_geometry")
     def test_neutral_containment_rejected(self):
