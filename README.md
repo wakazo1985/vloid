@@ -1,5 +1,5 @@
 # VLOID — 画像からVRoidへ
-開発版 0.2.0 / Windows x64 / ローカル実行
+開発版 0.3.0 / Windows x64 / ローカル実行
 
 目的: 人物写真・イラストから編集可能な .vroid と配信用 .vrm を自動生成する。
 画像解析とローカルAIによるネイティブVRoid編集・出力の実験版。実機検証前のため完成版ではない。
@@ -47,4 +47,7 @@ setup-seethrough.cmd を実行してから、画面の「イラストのパー�
 setup-vroid.cmd 後、check-vroid-export.cmd を実行します。上流 client_repl.py のバッチ機能で顔・身体パラメータ取得、3方向撮影、save_as、export_vrm を呼び出し、上流 vrm_inspect.py で出力を検査します。成功時は output/native-check-*/ に VROID・VRMをコピーします。元画像に合わせる処理ではありません。実機未検証です。
 
 ## 画像からVRoid自動生成（実験版）
-setup.cmd → setup-vroid.cmd → setup-ai.cmd の順に実行し、start.cmd から画像を選んで「VRoid自動生成」を押す。Ollama Windowsスタンドアロン、Qwen3-VL 8B、Pydantic AI、VRoid Character MCPを利用する。既存のAI推論・ツール呼び出し・ネイティブ保存を直接使用する。初回モデル取得はネット接続が必要。生成時はlocalhostのみ、Ollamaのクラウド無効化、モデルとランタイムを同一フォルダに保存する。入力・出力・操作ログは output/avatar-*/。画像解析・PSD分解は別機能で、現時点で自動生成AIに連結していない。実際のネイティブ推論・保存、再オープン、再現精度は未検証。VRoidの独自衣装・特殊髪型の完全再現は保証しない。
+setup.cmd → setup-vroid.cmd → setup-ai.cmd の順に実行し、start.cmd から画像を選んで「VRoid自動生成」を押す。Ollama Windowsスタンドアロン、Qwen3-VL 8B、Pydantic AI、VRoid Character MCPを利用する。既存のAI推論・ツール呼び出し・ネイティブ保存を直接使用する。初回モデル取得はネット接続が必要。生成時はlocalhostのみ、Ollamaのクラウド無効化、モデルとランタイムを同一フォルダに保存する。入力・出力・操作ログは output/avatar-*/。自動生成で写真のMediaPipe、イラストのAnime Face Detector・MediaPipe・See-throughを呼び出し、解析JSONとPSDのレイヤープレビューをQwen3-VLに渡す。イラストにはsetup-anime.cmd・setup-seethrough.cmdも必要。実際のネイティブ推論・保存、再オープン、再現精度は未検証。VRoidの独自衣装・特殊髪型の完全再現は保証しない。
+
+## 一括セットアップ
+setup-all.cmd は全セットアップを順番に実行し、失敗時に停止します。CUDA対応GPU、対応する正規VRoid Studioのコピー元、初回のネット接続が必要です。See-throughは初回推論時にもモデルを取得します。実機動作未確認です。
