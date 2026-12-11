@@ -99,7 +99,7 @@ def server(job=None):
                 from detail_diagnostics import record,error
                 path=Path(job)/"ollama-session.jsonl"
                 try:
-                    for endpoint in ("version","tags"):
+                    for endpoint in ("version",):
                         with opener.open("http://"+host+"/api/"+endpoint,timeout=10) as response:
                             data=json.load(response)
                         record(path,status="metadata",endpoint=endpoint,response=data)
