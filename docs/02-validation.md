@@ -81,3 +81,9 @@ tests/roadmap02_hardware.py と launcher/Program.cs に実機診断を追加。�
 - 実機診断コード自体も未実行。CUDA/VRoid環境がない現環境で合格と判定しない。
 - NF4、blockswap、独立正解付き精度、RAM、外部ファイル書込監査、その他未検証技術の比較は残件。
 工程02未完了。
+
+## 実機診断配布・座標回帰検証
+- GUI run 48748334880: ビルド成功、配布成果物16502432944取得済み。ZIP全項目CRC検査成功、VLOID.exeとtests/roadmap02_hardware.pyを確認。GUIの実画面起動、ネイティブ操作、GPU推論は未検証。
+- 上流の検証成果物から取得リビジョン a7fe1d0945b4691727cfabd7c0915dbaac64025f を再確認。現行セットアップはまだ可変mainを取得するため固定は残件。
+- Google公開 portrait_expected_face_landmarks.pbtxt を使用する座標回帰テスト tests/roadmap02_reference.py を追加。公開テストと同じ正規化x/yの軸別許容差0.03、478点について最大誤差・平均距離・95パーセンタイルを記録する。独立した人手正解データではないため一般的精度は証明しない。ワークフロー .github/workflows/roadmap02-reference.yml を開始。結果未確認。
+- Qwen3-VL run 48747528588 は引き続きモデル準備中。工程02未完了。
