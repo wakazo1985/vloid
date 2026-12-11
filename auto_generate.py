@@ -174,6 +174,11 @@ async def generate(image, out, host):
                 texture_proposer(host,MODEL,out/"reference.png"),out,LAB,evidence)
             if texture_report["status"] not in ("native_uv_values_verified","unchanged"):
                 raise RuntimeError("Native texture stage incomplete")
+            from texture_detail import extend_textures,proposer as detail_texture_proposer
+            extended_texture_report=await extend_textures(toolset.direct_call_tool,
+                detail_texture_proposer(host,MODEL,out/"reference.png"),out,LAB,evidence)
+            if extended_texture_report["status"] not in ("native_uv_values_verified","unchanged"):
+                raise RuntimeError("Extended texture stage incomplete")
             async with agent:
                 result=await agent.run([
                 "Face/body/eye, hair, clothing and accessory values have already been fitted and read back by stages 05, 06, 07 and 08 (including texture edits where supported). Preserve them and the current model. Only review and export; do not edit the model or apply presets. Compare native screenshots to the reference. Call save_as and export_vrm with the current model token. Capture full_front, full_side, full_back. The output filename is "+stem+". State any unmatched features.",
