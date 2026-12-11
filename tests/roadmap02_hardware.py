@@ -63,8 +63,10 @@ def native(job, env):
                 if (UP/"VLOID_UPSTREAM_COMMIT.txt").is_file() else "unknown",
             "scope":"Read-only native domains. A passed VRM check inspects an existing file, not a fresh export."}
 
-def gpu(job, env):
+def gpu_method(job, env, mode):
     from seethrough_adapter import run
+    up=ROOT/"engine/see-through"
+    worker=ROOT/"runtime/seethrough-venv/Scripts/python.exe"
     sample=ROOT/"engine/see-through/assets/test_image.png"
     py=ROOT/"runtime/ai-venv/Scripts/python.exe"
     if not sample.is_file():
@@ -93,7 +95,34 @@ def gpu(job, env):
     begin=time.monotonic()
     t=threading.Thread(target=monitor,daemon=True);t.start()
     try:
-        outputs=run(img,job)
+        if mode=="bf16":
+            outputs=run(img,job)
+        else:
+            script={"nf4":"inference_psd_quantized.py",
+                    "blockswap":"inference_psd_blockswap.py"}[mode]
+            source=up/"inference/scripts"/script
+            if not source.is_file() or not worker.is_file():
+                raise RuntimeError("Required upstream script or Python environment missing")
+            local=dict(env,HF_HOME=str(ROOT/"models/huggingface"),
+                       TORCH_HOME=str(ROOT/"models/torch"),
+                       XDG_CACHE_HOME=str(ROOT/"runtime/cache"),
+                       HF_HUB_DISABLE_TELEMETRY="1")
+            if mode=="nf4":
+                uv=ROOT/"runtime/uv/uv.exe"
+                req=up/"requirements-inference-bnb.txt"
+                if not req.is_file():
+                    raise RuntimeError("Upstream NF4 requirements missing")
+                local["UV_CACHE_DIR"]=str(ROOT/"runtime/cache")
+                execute([uv,"pip","install","--python",worker,"-r",req],up,job/"nf4-dependencies.log",local,600)
+            cmd=[worker,source,"--srcp",img,"--save_dir",job,"--save_to_psd",
+                 "--seed","42","--resolution","1280","--resolution_depth","768","--num_inference_steps","30"]
+            if mode=="nf4":
+                cmd+=["--quant_mode","nf4","--group_offload"]
+            execute(cmd,up,job/"seethrough.log",local,3600)
+            outputs=[p.relative_to(ROOT).as_posix() for p in job.rglob("*.psd")
+                     if p.is_file() and p.stat().st_size>26]
+            if not outputs:
+                raise RuntimeError("No PSD produced")
     finally:
         stopped.set();t.join(timeout=6)
         (job/"gpu-samples.json").write_text(json.dumps(samples,indent=2),encoding="utf8")
@@ -109,9 +138,28 @@ def gpu(job, env):
         "assert layers;print(json.dumps({'layers':layers,'size':p.size}))",
         str(ROOT/outputs[0])],capture_output=True,text=True,env=env,cwd=ROOT,timeout=120,check=True)
     parsed=json.loads(result.stdout.strip().splitlines()[-1])
+    stats=job/"input/stats.json"
     return {"fixture_sha256":digest(img),"files":files,"psd":parsed,
             "gpu_samples":len(samples),"memory_note":"nvidia-smi sampled whole-device VRAM, not process-only memory.",
-            "scope":"Official bf16/group-offload pipeline; NF4/blockswap comparison pending."}
+            "official_stats":json.loads(stats.read_text(encoding="utf8")) if stats.is_file() else None,
+            "scope":mode+" upstream pipeline; generated PSD validity, not semantic accuracy."}
+
+def gpu(job, env):
+    methods={}
+    for mode in ("bf16","nf4","blockswap"):
+        folder=job/mode;folder.mkdir()
+        start=time.monotonic()
+        print("GPU comparison:",mode,flush=True)
+        try:
+            methods[mode]={"status":"passed",**gpu_method(folder,env,mode)}
+        except Exception as exc:
+            methods[mode]={"status":"failed","error":repr(exc)}
+        methods[mode]["elapsed_seconds_including_setup"]=round(time.monotonic()-start,3)
+        (job/"comparison.json").write_text(json.dumps(methods,indent=2,ensure_ascii=False),encoding="utf8")
+    valid=all(v["status"]=="passed" for v in methods.values())
+    return {"status":"passed" if valid else "partial" if any(v["status"]=="passed" for v in methods.values()) else "failed",
+            "comparison":"comparison.json","methods":methods,
+            "note":"First-run downloads and NF4 installation are included in elapsed times; no fair warmed speed ranking yet."}
 
 def main():
     parser=argparse.ArgumentParser()
