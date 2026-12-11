@@ -77,7 +77,7 @@ try {
     camera.position.copy(center).addScaledVector(front,height*2);camera.lookAt(center);
     light.position.copy(camera.position);light.target.position.copy(center);scene.add(light.target);
     const capture=name=>{renderer.render(scene,camera);const png=renderer.domElement.toDataURL('image/png');faceEvidence.push({name,png});};
-    capture('neutral');
+    capture('neutral');neutral();capture('neutral-repeat');
     for(const name of facial.required){if(!manager.getExpression(name))continue;neutral();manager.setValue(name,1);vrm.update(1/60);capture(name);}
     neutral();capture('neutral-restored');
     faceRender={status:'captured',size:512,view:'front',span,eye_separation:eyeSeparation,scope:'Visual evidence only; requires anatomical review'};
