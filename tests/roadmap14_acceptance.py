@@ -15,7 +15,7 @@ def cases(photos,illustrations):
         if len(paths)<2:raise ValueError("写真・イラストを各2枚以上選択してください")
         for p in paths:
             p=Path(p)
-            if not p.is_file() or p.stat().st_size>app.MAX_BYTES or not p.stat().st_size:raise ValueError("入力ファイルが不正です: "+p.name)
+            if not p.is_file() or not 0<p.stat().st_size<=app.MAX_BYTES:raise ValueError("入力ファイルが不正です: "+p.name)
             raw=p.read_bytes();h=digest(raw)
             if h in seen:raise ValueError("同じ画像が重複しています: "+p.name)
             seen.add(h);result.append({"mode":mode,"name":p.name,"sha256":h,"raw":raw})
@@ -66,6 +66,7 @@ def gpu_sampler(stop,rows):
         stop.wait(2)
 
 def run(photos,illustrations,versions=(1,)):
+    if not versions or any(type(v)!=int or v not in (0,1) for v in versions) or len(set(versions))!=len(versions):raise ValueError("不正なVRM形式")
     selected=cases(photos,illustrations)
     app.setup_dirs()
     suite=ROOT/"output"/("roadmap14-"+uuid.uuid4().hex);suite.mkdir()
@@ -102,6 +103,7 @@ def run(photos,illustrations,versions=(1,)):
                 entry["gpu_samples_file"]=name;entry["gpu_sample_count"]=len(samples);save()
             print("検証結果:",entry["status"],flush=True)
     report["status"]="passed" if all(e["status"]=="passed" for e in report["cases"]) else "failed"
+    report["visual_quality"]="not_certified"
     report["passed"]=sum(e["status"]=="passed" for e in report["cases"]);report["total"]=len(report["cases"]);save()
     print("総合検証結果:",suite/"results.json",flush=True)
     return 0 if report["status"]=="passed" else 1
