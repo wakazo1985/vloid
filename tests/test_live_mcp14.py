@@ -26,6 +26,6 @@ class LiveTransport(unittest.TestCase):
                 result=await call("echo",{"value":42})
                 self.assertIn("42",str(result))
             records=[json.loads(x) for x in (root/"audit.jsonl").read_text().splitlines()]
-            self.assertEqual([x["status"] for x in records],["rejected","sent","returned"])
+            self.assertEqual([x["status"] for x in records],["connecting","connected","rejected","sent","returned"])
         with tempfile.TemporaryDirectory() as d:asyncio.run(run(Path(d)))
 if __name__=="__main__":unittest.main()
