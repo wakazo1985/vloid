@@ -83,24 +83,38 @@ def payload(result):
         raise RuntimeError("Native result failed or uncertain: "+str(result)[:1200])
     return result
 
-async def list_domain(call,domain,token):
-    rows=[];offset=0;seen=set()
+async def list_scoped_domain(call,domain,token,scope=None,category=None):
+    # Pinned upstream agent/parameters.js: domain/scope, total, next_offset, parameters.
+    # Category is a request filter, not an echoed response field.
+    rows=[];offset=0;total=None;ids=set()
     while True:
-        result=payload(await call("list_parameters",{"domain":domain,"offset":offset,"limit":200}))
-        if result.get("model_token")!=token or result.get("domain")!=domain:
-            raise RuntimeError("Model/domain identity changed")
-        page=result.get("parameters")
-        if not isinstance(page,list):
-            raise RuntimeError("Missing parameter array")
+        args={"domain":domain,"offset":offset,"limit":200}
+        if scope is not None:args["scope"]=scope
+        if category is not None:args["category"]=category
+        result=payload(await call("list_parameters",args))
+        if result.get("model_token")!=token or result.get("domain")!=domain or result.get("scope")!=scope:
+            raise RuntimeError("Model/domain/scope identity changed")
+        page=result.get("parameters");count=result.get("total")
+        if type(count)!=int or not 0<=count<=10000 or (total is not None and count!=total):
+            raise RuntimeError("Native catalog total changed")
+        total=count
+        if not isinstance(page,list) or len(page)>args["limit"] or offset+len(page)>total:
+            raise RuntimeError("Missing or invalid parameter array")
+        for row in page:
+            ident=row.get("id") if isinstance(row,dict) else None
+            if not isinstance(ident,str) or not ident or ident in ids:raise RuntimeError("Duplicate or invalid native parameter ID")
+            ids.add(ident)
         rows.extend(page)
         nxt=result.get("next_offset")
         if nxt is None:
-            if result.get("total")!=len(rows):
-                raise RuntimeError("Incomplete native catalog")
+            if len(rows)!=total:raise RuntimeError("Incomplete native catalog")
             return rows
-        if type(nxt)!=int or nxt<=offset or nxt in seen or len(rows)>10000:
+        if type(nxt)!=int or not page or nxt!=offset+len(page) or nxt>=total:
             raise RuntimeError("Invalid pagination")
-        seen.add(nxt);offset=nxt
+        offset=nxt
+
+async def list_domain(call,domain,token):
+    return await list_scoped_domain(call,domain,token)
 
 def request_image_json(host,model,image,schema,instructions,message):
     req={"model":model,"stream":False,"format":schema,"options":{"temperature":0,"num_ctx":16384},
