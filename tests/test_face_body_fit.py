@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from face_body_fit import candidates,validate_plan,fit
+from face_body_fit import candidates,validate_plan,fit,validate_variant
 
 def scalar(ident,value=.2):
     return {"id":ident,"name":"Fixture","type":"float","value":value,"min":-1,"max":1,"editable":True}
@@ -37,6 +37,13 @@ def propose(domain,rows):
     return {"changes":[{"id":k,"value":[.1,.2,.3,1] if domain=="colors" else .5} for k in rows],"notes":[]}
 
 class FitTests(unittest.TestCase):
+    def test_variants(self):
+        for variant in ("F00","M00"):
+            self.assertEqual(validate_variant({"variant":variant,"note":"fixture"})["variant"],variant)
+        for variant in ("X00","../bad",None):
+            with self.assertRaises(ValueError):
+                validate_variant({"variant":variant,"note":"fixture"})
+
     def test_full_flow(self):
         f=Fixture()
         with tempfile.TemporaryDirectory() as d:
