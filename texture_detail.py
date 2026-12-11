@@ -74,6 +74,9 @@ def overlay_patch(source,mask,source_box,uv_box):
 
 def proposer(host,model,reference):
     def run(kind,context,image=None):
+        if kind in ("island_source","island_map"):
+            from uv_island import make_proposer
+            return make_proposer(host,model,reference)(kind,context,image)
         forms={"extended":PLAN,"marks":MARKS,"nails":NAILS,"hair_art":HAIR,"overlay":OVERLAY}
         prompts={
           "extended":"Select exact supported region IDs for visible makeup, body marks or clothing overlays; select hair material IDs for visible hair texture tint only. Toenails true only for visibly painted toenails. Skip hidden or unsupported detail. Never invent features.",
@@ -163,33 +166,32 @@ async def extend_textures(call,propose,out,lab,evidence):
                     if painted["preview"]["png_sha256"]!=preview["png_sha256"]:raise RuntimeError("Paint differs from preview")
                     await verify_import(rid,before,painted["native_import"],saved);count+=1
             elif part in GARMENTS:
-                # Limit to a unique editable image; no invented UV addressing.
-                if len(before["images"])==1 and len(canvas["images"])==1:
-                    img=before["images"][0]
-                    if img["image_id"]!=canvas["images"][0]["image_id"]:raise RuntimeError("Image mismatch")
+                from uv_island import propose_warp
+                sf=checked(await call("export_texture_surface",{"expected_model":token}),token)
+                surface=json.loads(verified_file(sf,lab/"reviews").read_text(encoding="utf8"))
+                if surface.get("model_token")!=token or surface.get("current_group_type")!=region["native_type"]:raise RuntimeError("Surface mismatch")
+                garment={k:v for k,v in src.items() if k!="reference" and (v["source"]!="visible_photo_mask" or v["label"]=="clothes")}
+                image_ids=unique_rows(canvas["images"],"image_id")
+                for j,img in enumerate(before["images"]):
+                    if img["image_id"] not in image_ids or image_ids[img["image_id"]]["image"]!=img["image"]:
+                        record("overlay_skipped",{"region_id":rid,"reason":"No exact canvas image"});continue
+                    if not any(m["image"]==img["image"] for m in surface["meshes"]):
+                        record("overlay_skipped",{"region_id":rid,"reason":"No exact mesh UV binding"});continue
                     layer_id=img["layer_ids"][-1]
                     base=read_rgba(verified_file(checked(await call("export_texture_layer",{"expected_model":token,"region_id":rid,"layer_id":layer_id}),token),lab/"reviews"))
-                    sf=checked(await call("export_texture_surface",{"expected_model":token}),token)
-                    surface=json.loads(verified_file(sf,lab/"reviews").read_text(encoding="utf8"))
-                    if surface.get("model_token")!=token or surface.get("current_group_type")!=region["native_type"]:raise RuntimeError("Surface mismatch")
-                    mask=uv_mask(surface,img["image"],base.size);mask.save(out/f"uv-coverage-{index}.png")
-                    garment={k:v for k,v in src.items() if k!="reference" and (v["source"]!="visible_photo_mask" or v["label"]=="clothes")}
-                    # Show the actual reference beside the native texture and coverage mask.
-                    sheet=out/f"uv-overlay-review-{index}.png"
-                    make_sheet(read_rgba(out/"reference.png"),base,mask.convert("RGBA"),sheet)
-                    q=await asyncio.to_thread(propose,"overlay",{"part":part,"sources":[{"id":k,"label":v["label"]} for k,v in garment.items()],"uv_mask_file":"measured"},sheet)
-                    if not isinstance(q,dict) or set(q)!={"source","source_box","uv_box","note"} or not isinstance(q["source"],str) or not isinstance(q["note"],str):raise ValueError("Invalid overlay plan")
-                    if q["source"]:
-                        if q["source"] not in garment:raise ValueError("Unknown garment source")
-                        art=overlay_patch(read_rgba(garment[q["source"]]["path"]),mask,q["source_box"],q["uv_box"])
-                        saved=out/f"uv-overlay-{index}.png";art.save(saved)
-                        name="vloid-overlay-"+uuid.uuid4().hex+".png";temp=lab/"saves"/name
-                        try:
-                            shutil.copyfile(saved,temp)
-                            imp=await call("import_texture_layer",{"expected_model":token,"region_id":rid,"image_id":img["image_id"],"filename":name,"layer_name":"VLOID artwork","opacity":1.0,"expected_png_sha256":digest(temp)})
-                            await verify_import(rid,before,imp,saved);count+=1
-                        finally:temp.unlink(missing_ok=True)
-                else:record("overlay_skipped",{"region_id":rid,"reason":"Ambiguous editable image; no guessed ownership"})
+                    mask=uv_mask(surface,img["image"],base.size)
+                    tag=f"{index}-{j}";mask.save(out/f"uv-coverage-{tag}.png")
+                    art,receipt=await propose_warp(propose,garment,base,mask,part,out,tag)
+                    record("island_mapping",receipt)
+                    if art is None:continue
+                    saved=out/f"uv-overlay-{tag}.png";art.save(saved)
+                    name="vloid-overlay-"+uuid.uuid4().hex+".png";temp=lab/"saves"/name
+                    try:
+                        shutil.copyfile(saved,temp)
+                        before=await read_layers(rid)
+                        imp=await call("import_texture_layer",{"expected_model":token,"region_id":rid,"image_id":img["image_id"],"filename":name,"layer_name":"VLOID mapped artwork","opacity":1.0,"expected_png_sha256":digest(temp)})
+                        await verify_import(rid,before,imp,saved);count+=1
+                    finally:temp.unlink(missing_ok=True)
             if part=="BodySkin" and p["toenails"]:
                 nailmap=checked(await call("inspect_toenail_targets",{"expected_model":token}),token)
                 if nailmap.get("separable") is not True:
@@ -232,6 +234,28 @@ async def extend_textures(call,propose,out,lab,evidence):
                 after=read_rgba(verified_file(checked(await call("export_texture_layer",{"expected_model":token,"region_id":rid,"layer_id":lid}),token),lab/"reviews"))
                 if after.size!=base.size or after.getchannel("A").tobytes()!=base.getchannel("A").tobytes():raise RuntimeError("Hair raster alpha changed")
                 record("hair_raster_verified",r);count+=1
+                # Hair has no ordinary canvas UV guide here: use existing
+                # alpha coverage only, not a claimed anatomical UV mapping.
+                from uv_island import propose_warp
+                hair_sources={k:v for k,v in src.items() if k!="reference" and (v["source"]!="visible_photo_mask" or v["label"]=="hair")}
+                art,receipt=await propose_warp(propose,hair_sources,after,after.getchannel("A"),"Hair raster (alpha coverage only)",out,"hair-"+uuid.uuid4().hex[:8])
+                record("hair_pattern_mapping",receipt)
+                if art is not None:
+                    updated=after.copy();updated.paste(art,(0,0),art.getchannel("A"));updated.putalpha(after.getchannel("A"))
+                    saved=out/("hair-pattern-"+uuid.uuid4().hex+".png");updated.save(saved)
+                    fresh=await read_layers(rid)
+                    current=next(p for p in fresh["layers"] if p["layer_id"]==lid)
+                    old=checked(await call("export_texture_layer",{"expected_model":token,"region_id":rid,"layer_id":lid}),token)
+                    if read_rgba(verified_file(old,lab/"reviews")).tobytes()!=after.tobytes():raise RuntimeError("Hair raster changed before pattern")
+                    name="vloid-hair-"+uuid.uuid4().hex+".png";temp=lab/"saves"/name
+                    try:
+                        shutil.copyfile(saved,temp)
+                        r=checked(await call("replace_texture_layer",{"expected_model":token,"region_id":rid,"image_id":image[0],"layer_id":lid,"filename":name,"expected_png_sha256":digest(temp),"expected_layer_sha256":old["sha256"],"expected_state_sha256":current["state_sha256"]}),token)
+                        if r.get("readback_verified") is not True:raise RuntimeError("Hair pattern not verified")
+                        confirmed=read_rgba(verified_file(checked(await call("export_texture_layer",{"expected_model":token,"region_id":rid,"layer_id":lid}),token),lab/"reviews"))
+                        if confirmed.size!=updated.size or confirmed.tobytes()!=updated.tobytes():raise RuntimeError("Hair pattern pixels differ")
+                        record("hair_pattern_verified",r);count+=1
+                    finally:temp.unlink(missing_ok=True)
         report.update(status="native_uv_values_verified" if count else "unchanged",edited_layers=count)
         return report
     except Exception as e:
