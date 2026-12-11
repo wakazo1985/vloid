@@ -21,6 +21,24 @@ def verify_face_evidence(out,report):
             im.verify()
     return render
 
+def verify_rig_evidence(report,version,declared_chains):
+    rig=report.get("rig",{})
+    spring=report.get("spring",{})
+    if rig.get("version")!=version or rig.get("passed") is not True or rig.get("skin",{}).get("passed") is not True or rig.get("failures")!=[]:
+        raise RuntimeError("Humanoid or skin validation failed")
+    if spring.get("version")!=version or spring.get("structure_passed") is not True or spring.get("failures")!=[]:
+        raise RuntimeError("Spring structure validation failed")
+    chains=spring.get("chains",[])
+    if len(chains)!=declared_chains:
+        raise RuntimeError("Spring chain coverage differs from export inspection")
+    if chains:
+        if spring.get("motion_status")!="observed" or any(c.get("motion_status")!="observed" or c.get("unconfirmed")!=[] or c.get("unsettled")!=[] for c in chains):
+            raise RuntimeError("One or more spring chains lack motion or settling evidence")
+    elif spring.get("motion_status")!="no_springs_declared":
+        raise RuntimeError("Missing explicit no-springs status")
+    return {"rig":"observed","spring":"observed" if chains else "no_springs_declared",
+            "native_target_coverage":"unconfirmed","collision_free":"unconfirmed"}
+
 def _verify_vrm_runtime(root,out,export_report,env):
     root=Path(root);out=Path(out)
     vrm=out/(out.name+".vrm")
@@ -28,7 +46,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if digest(vrm)!=expected:raise RuntimeError("Exported VRM hash mismatch")
     dest=root/"runtime/vrm-check";node=root/"runtime/node-v22.16.0-win-x64/node.exe"
     script=dest/"vrm-runtime-check.mjs";report=out/"stage12-vrm-runtime.json"
-    if not all(p.is_file() for p in (node,script,dest/"vrm-expression-check.mjs")):raise RuntimeError("Local VRM runtime setup missing")
+    if not all(p.is_file() for p in (node,script,dest/"vrm-expression-check.mjs",dest/"vrm-rig-check.mjs",dest/"vrm-spring-check.mjs")):raise RuntimeError("Local VRM runtime setup missing")
     if report.exists():raise RuntimeError("Runtime report already exists")
     with (out/"stage12-vrm-runtime.log").open("wb") as log:
         subprocess.run([str(node),str(script),str(vrm),str(report)],cwd=dest,
@@ -38,6 +56,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
         raise RuntimeError("VRM runtime report invalid")
     if r.get("facial",{}).get("passed") is not True or r["facial"].get("version")!=export_report["vrm_version_requested"]:
         raise RuntimeError("Required facial expressions or lookAt failed")
+    r["rig_acceptance"]=verify_rig_evidence(r,export_report["vrm_version_requested"],export_report["inspection"]["spring_bone"]["chains"])
     verify_face_evidence(out,r)
     from detail_diagnostics import run_capture
     python=root/"runtime/venv/Scripts/python.exe"

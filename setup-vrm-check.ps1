@@ -14,7 +14,7 @@ $env:npm_config_globalconfig = Join-Path $rt 'npm-config/global.npmrc'
 $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $dest 'browsers'
 $env:TEMP = Join-Path $rt 'temp'
 $env:TMP = $env:TEMP
-foreach ($name in @('vrm-runtime-check.mjs','vrm-expression-check.mjs')) {
+foreach ($name in @('vrm-runtime-check.mjs','vrm-expression-check.mjs','vrm-rig-check.mjs','vrm-spring-check.mjs')) {
     Copy-Item -LiteralPath (Join-Path $r $name) -Destination $dest -Force
 }
 Push-Location $dest

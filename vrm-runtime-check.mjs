@@ -118,7 +118,7 @@ try {
     rig,spring,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,
     spring_motion_observed:joints.length>0&&finite&&maxSpring>.001,
-    passed:rawAngle>.01&&restored<.001&&facial.passed&&finite&&(joints.length===0||maxSpring>.001)};
+    passed:rawAngle>.01&&restored<.001&&facial.passed&&finite&&rig.passed&&spring.structure_passed&&(spring.motion_status==="observed"||spring.motion_status==="no_springs_declared")};
  });
  const frames=report.face_evidence||[];delete report.face_evidence;
  const directory=resolve(dirname(reportPath),'stage12-face-evidence');
@@ -133,7 +133,7 @@ try {
   }
  }
  report.sha256=sha256;
- report.scope='CPU scene update; actual loader, morph and spring joints, not visual rendering or collision certification';
+ report.scope='Actual loader, facial morphs, individual humanoid bone and skin checks, per-chain spring motion; not collision certification or native target coverage';
  await writeFile(reportPath,JSON.stringify(report,null,2));
  if(!report.passed)process.exitCode=4;
 }catch(err){

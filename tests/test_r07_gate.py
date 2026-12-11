@@ -1,0 +1,27 @@
+import unittest
+from runtime_validation import verify_rig_evidence
+
+class RigGateTests(unittest.TestCase):
+    def report(self):
+        return {"rig":{"version":1,"passed":True,"skin":{"passed":True},"failures":[]},"spring":{"version":1,"structure_passed":True,"failures":[],"motion_status":"observed","chains":[{"motion_status":"observed","unconfirmed":[],"unsettled":[]}]}}
+
+    def test_valid_report_distinguishes_unmeasured_collision(self):
+        r=verify_rig_evidence(self.report(),1,1)
+        self.assertEqual(r["collision_free"],"unconfirmed")
+        self.assertEqual(r["native_target_coverage"],"unconfirmed")
+
+    def test_rejects_failed_rig_skin_spring_and_missing_coverage(self):
+        for section,key,value in [("rig","passed",False),("rig","skin",{"passed":False}),("spring","structure_passed",False),("spring","chains",[]),("spring","motion_status","unconfirmed"),("rig","version",0)]:
+            with self.subTest(section=section,key=key):
+                r=self.report();r[section][key]=value
+                with self.assertRaises(RuntimeError):verify_rig_evidence(r,1,1)
+
+    def test_single_unconfirmed_chain_fails(self):
+        r=self.report();r["spring"]["chains"].append({"motion_status":"unconfirmed","unconfirmed":[1],"unsettled":[]})
+        with self.assertRaises(RuntimeError):verify_rig_evidence(r,1,2)
+
+    def test_no_springs_is_not_claimed_as_motion(self):
+        r=self.report();r["spring"].update(chains=[],motion_status="no_springs_declared")
+        self.assertEqual(verify_rig_evidence(r,1,0)["spring"],"no_springs_declared")
+
+if __name__=="__main__":unittest.main()

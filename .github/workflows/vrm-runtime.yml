@@ -28,7 +28,7 @@ jobs:
       - name: Execute actual VRM runtime test
         run: |
           node vrm-runtime-check.mjs sample.vrm runtime-report.json
-          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const r=JSON.parse(fs.readFileSync("runtime-report.json"));assert.equal(r.engine,"@pixiv/three-vrm");assert.equal(r.facial.version,1);assert.equal(r.facial.required.length,13);assert.equal(r.facial.passed,true);assert.equal(r.passed,true);assert.equal(r.face_render.status,"captured");assert.equal(r.face_render.files.length,16);console.log(JSON.stringify({rig:r.rig,spring:r.spring},null,2));assert.ok(r.rig);assert.ok(r.spring);'
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const r=JSON.parse(fs.readFileSync("runtime-report.json"));assert.equal(r.engine,"@pixiv/three-vrm");assert.equal(r.facial.version,1);assert.equal(r.facial.required.length,13);assert.equal(r.facial.passed,true);assert.equal(r.passed,true);assert.equal(r.face_render.status,"captured");assert.equal(r.face_render.files.length,16);console.log(JSON.stringify({rig:r.rig,spring:r.spring},null,2));assert.equal(r.rig.passed,true);assert.equal(r.rig.skin.passed,true);assert.equal(r.spring.structure_passed,true);assert.equal(r.spring.motion_status,"observed");assert.ok(r.spring.chains.length>0);assert.ok(r.spring.chains.every(c=>c.motion_status==="observed"&&c.unconfirmed.length===0&&c.unsettled.length===0));'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
