@@ -108,7 +108,7 @@ export function checkExpressions(vrm,objects,version){
   // Exercise the actual lookAt applier via yaw/pitch, not an invented eye controller.
   neutral();
   const eyes=['leftEye','rightEye'].map(n=>vrm.humanoid.getRawBoneNode(n));
-  const gazeTrials=[],gazeVectors=[];
+  const gazeTrials=[],gazeVectors=[],gazeMixed=[];
   let gazeMode='missing';
   if(gaze){
    gazeMode=gaze.applier?.constructor?.type||'unknown';
@@ -134,8 +134,31 @@ export function checkExpressions(vrm,objects,version){
     if(!passed)failures.push('LookAt failed: '+direction);
    }
    if(gazeVectors.some((v,i)=>gazeVectors.slice(0,i).some(u=>distance(v,u)<EPS)))failures.push('LookAt directions are not distinct');
+   if(expressionMode){
+    // The pinned engine applies overrideLookAt to expression-based gaze, not
+    // to bone rotations. Test each emotion at two weights with a real gaze input.
+    for(const emotion of emotionNames.filter(n=>required.includes(n))){
+     const e=manager.getExpression(emotion),look=manager.getExpression('lookLeft');
+     if(!e||!look||!vectors.has(emotion))continue;
+     for(const w of [.5,1]){
+      neutral();gaze.yaw=15;update();
+      const gazeOnly=delta(state(),baseline),gazeWeight=manager.getValue('lookLeft');
+      const emotionWeight=binaryWeight(e,w);
+      let scale=suppression(e,'overrideLookAt',emotionWeight);
+      if(look.isBinary&&scale<1)scale=0;
+      const expected=plus(scaled(gazeOnly,scale),scaled(vectors.get(emotion),emotionWeight));
+      manager.setValue(emotion,w);update();
+      const actual=delta(state(),baseline);neutral();
+      const error=distance(actual,expected),restored=distance(state(),baseline)<EPS;
+      const passed=finite(actual)&&error<EPS&&restored;
+      gazeMixed.push({emotion,weight:w,gaze_weight:gazeWeight,multiplier:scale,max_error:error,restored,passed});
+      if(!passed)failures.push('Mixed gaze override failed: '+emotion+' '+w);
+     }
+    }
+    if(gazeMixed.length!==2*(version===1?5:4))failures.push('Incomplete mixed gaze tests');
+   }
   }else failures.push('LookAt component missing');
-  return {version,required,missing,trials,mixed,blink_distinct:distinct,look_at:{mode:gazeMode,trials:gazeTrials},failures,
+  return {version,required,missing,trials,mixed,blink_distinct:distinct,look_at:{mode:gazeMode,trials:gazeTrials,mixed:gazeMixed},failures,
    passed:missing.length===0&&failures.length===0&&mixed.length===2*(version===1?5:4)&&gazeTrials.length===4,
    scope:'Runtime morph weights, local POSITION vertex deformation and eye rotations; anatomical localization and actual camera/microphone tracking are separate acceptance checks.'};
  }finally{neutral();if(gaze)gaze.autoUpdate=auto;}
