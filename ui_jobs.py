@@ -24,7 +24,9 @@ class Jobs:
         with self.guard:self.jobs[ident].update(fields)
     def run(self,ident,folder,worker,raw,mode,version):
         try:
-            self.analyze(raw,mode,folder)
+            evidence=self.analyze(raw,mode,folder)
+            if not isinstance(evidence,dict) or evidence.get("status")=="no_detection" or not (evidence.get("face") or evidence.get("pose")):
+                raise RuntimeError("人物の特徴点を検出できません。別の画像を選択してください。")
             self.update(ident,stage="05",completed=["04"])
             with (folder/"generation.log").open("wb") as log:
                 p=subprocess.run([str(worker),str(self.root/"auto_generate.py"),"--image",str(folder/"input.png"),"--out",str(folder),"--vrm-version",str(version)],cwd=self.root,stdout=log,stderr=subprocess.STDOUT,timeout=14400)
