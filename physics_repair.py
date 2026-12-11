@@ -1,13 +1,14 @@
 """Bounded native hair-physics correction before final VROID/VRM publication.
 Every trial is an actual native export; never patch the delivered VRM.
 """
-import asyncio,json,subprocess,uuid,math
+import asyncio,copy,json,subprocess,uuid
 from pathlib import Path
 from assembly import status,hair_geometry
 from face_body_fit import payload,equal_value,save_json,number
 from outfit_fit import scoped_parameters
 from native_output import check_file,digest
 from runtime_validation import verify_collider_quality,verify_mesh_quality
+from native_validation import collect,same
 
 def quality(report):
     if report.get("passed") is not True or report.get("rig",{}).get("passed") is not True:
@@ -26,6 +27,34 @@ def motion_preserved(before,after):
         if not number(old) or not number(new) or new<.5*old:return False
     return True
 
+def exported_stiffness_changes(before,after):
+    """Causal single-control probe: report actual changed exported joint settings.
+    A changed joint is not proof of an exclusive native ID mapping.
+    """
+    def keyed(report):
+        rows=report["spring"]["joints"]
+        keys=[(j["index"],j["name"],j.get("child")) for j in rows]
+        if len(keys)!=len(set(keys)):raise RuntimeError("Ambiguous exported spring identity")
+        return dict(zip(keys,rows))
+    a,b=keyed(before),keyed(after)
+    if a.keys()!=b.keys():return []
+    changes=[]
+    for k,j in a.items():
+        x,y=j.get("settings",{}),b[k].get("settings",{})
+        if x.keys()!=y.keys() or not number(x.get("stiffness")) or not number(y.get("stiffness")):return []
+        if any(x[v]!=y[v] for v in x if v!="stiffness"):return []
+        if not equal_value(x["stiffness"],y["stiffness"]):
+            changes.append({"index":k[0],"name":k[1],"child":k[2],"before":x["stiffness"],"after":y["stiffness"]})
+    return changes
+
+def expected_native_state(baseline,option,key):
+    expected=copy.deepcopy(baseline)
+    params=expected["hair_physics"][option["category"]]["parameters"]
+    if option["id"] not in params or not equal_value(params[option["id"]],option["old"]):
+        raise RuntimeError("Native trial target does not match baseline")
+    params[option["id"]]=option[key]
+    return expected
+
 def candidates(category,rows):
     for p in rows:
         if not p.get("id","").startswith("hair_bones/") or not p["id"].endswith("/Stiffness"):continue
@@ -42,8 +71,9 @@ async def bounded_trials(initial,options,apply,measure,restore,record,max_trials
         try:
             await apply(option)
             report=await measure(i)
-            accepted=quality(report) and motion_preserved(initial,report)
-            record({"trial":i,"option":option,"accepted":accepted,"runtime_passed":report.get("passed"),"collider":report.get("spring",{}).get("collision_status"),"mesh":report.get("mesh_intersections",{}).get("status")})
+            changed=exported_stiffness_changes(initial,report)
+            accepted=bool(changed) and quality(report) and motion_preserved(initial,report)
+            record({"trial":i,"option":option,"accepted":accepted,"runtime_passed":report.get("passed"),"collider":report.get("spring",{}).get("collision_status"),"mesh":report.get("mesh_intersections",{}).get("status"),"exported_stiffness_changes":changed})
             if accepted:return {"status":"candidate_accepted","trials":i,"option":option}
         finally:
             if not accepted:await restore(option)
@@ -78,18 +108,24 @@ async def repair_native_physics(call,root,out,lab,env,version):
         if result.returncode!=0 or data.get("passed") is not True:raise RuntimeError("Physics probe failed structural runtime checks")
         await status(call,token)
         return data
+    baseline=await collect(call,token)
     async def write(option,key):
         rows=await scoped_parameters(call,token,"hair_bones",category=option["category"])
         p=next((x for x in rows if x["id"]==option["id"]),None)
         if p is None or p.get("editable") is not True:raise RuntimeError("Physics native control identity lost")
         value=option[key]
+        if key=="new":
+            same(baseline,await collect(call,token),"physics_before_trial")
+            if not equal_value(p.get("value"),option["old"]):raise RuntimeError("Stale native physics candidate")
         if not equal_value(p.get("value"),value):
             r=payload(await call("set_parameters",{"expected_model":token,"domain":"hair_bones","category":option["category"],"changes":[{"id":option["id"],"value":value}]}))
-            if r.get("model_token")!=token or r.get("ok") is not True or r.get("settled") is not True:raise RuntimeError("Physics native write unconfirmed")
+            if r.get("model_token")!=token or r.get("ok") is not True or r.get("settled") is not True or {v.get("id") for v in r.get("applied",[])}!={option["id"]}:raise RuntimeError("Physics native write unconfirmed")
         after=await scoped_parameters(call,token,"hair_bones",category=option["category"])
         if not any(x["id"]==option["id"] and equal_value(x.get("value"),value) for x in after):raise RuntimeError("Physics native readback differs")
+        same(expected_native_state(baseline,option,key),await collect(call,token),"physics_after_"+key)
     try:
         initial=await measure(0)
+        same(baseline,await collect(call,token),"physics_baseline_export")
         options=[]
         if not quality(initial):
             for cat in sorted({g["category"] for g in await hair_geometry(call,token)}):
@@ -98,6 +134,8 @@ async def repair_native_physics(call,root,out,lab,env,version):
         receipt["candidate_count"]=len(options)
         result=await bounded_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record)
         receipt["result"]=result;receipt["status"]=result["status"]
+        expected=expected_native_state(baseline,result["option"],"new") if result["status"]=="candidate_accepted" else baseline
+        same(expected,await collect(call,token),"physics_final_state")
         if result["status"]=="unresolved":raise RuntimeError("Native physics correction unresolved; see stage11-physics-trials/report.json")
         return receipt
     except Exception as exc:

@@ -1,8 +1,9 @@
 import asyncio,unittest
-from physics_repair import bounded_trials,motion_preserved,candidates
+from physics_repair import bounded_trials,motion_preserved,candidates,exported_stiffness_changes,expected_native_state
 
-def report(clear,rot=.2):
-    return {"passed":True,"rig":{"passed":True},"spring":{"collision_status":"no_penetration_over_1mm_observed" if clear else "penetration_observed","joints":[{"index":0,"name":"hair","motion":"observed","finite":True,"settled":True,"max_rotation":rot}]},"mesh_intersections":{"status":"no_intersections_at_sampled_frames","errors":[],"pairs":[]}}
+def report(clear,rot=.2,stiffness=None):
+    if stiffness is None:stiffness=.6 if clear else .5
+    return {"passed":True,"rig":{"passed":True},"spring":{"collision_status":"no_penetration_over_1mm_observed" if clear else "penetration_observed","joints":[{"index":0,"name":"hair","motion":"observed","finite":True,"settled":True,"max_rotation":rot,"settings":{"stiffness":stiffness,"drag":.4}}]},"mesh_intersections":{"status":"no_intersections_at_sampled_frames","errors":[],"pairs":[]}}
 
 class RepairTests(unittest.IsolatedAsyncioTestCase):
     async def test_reject_then_accept_without_retaining_bad_trial(self):
@@ -24,3 +25,23 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
     def test_only_bounded_editable_stiffness(self):
         rows=[{"id":"hair_bones/a/Stiffness","value":.5,"min":0,"max":1,"editable":True},{"id":"hair_bones/a/Gravity","value":.5,"min":0,"max":1,"editable":True}]
         r=list(candidates("HairFront",rows));self.assertEqual(len(r),1);self.assertAlmostEqual(r[0]["new"],.6)
+
+    async def test_no_exported_change_is_not_accepted(self):
+        state=[];records=[]
+        async def apply(o):state.append(o)
+        async def restore(o):state.pop()
+        async def measure(i):return report(True,stiffness=.5)
+        r=await bounded_trials(report(False),[1],apply,measure,restore,records.append)
+        self.assertEqual(r["status"],"unresolved");self.assertEqual(state,[]);self.assertEqual(records[0]["exported_stiffness_changes"],[])
+    def test_exported_settings_change_isolated(self):
+        a,b=report(False),report(True)
+        self.assertEqual(len(exported_stiffness_changes(a,b)),1)
+        b["spring"]["joints"][0]["settings"]["drag"]=.6
+        self.assertEqual(exported_stiffness_changes(a,b),[])
+    def test_native_expected_state_only_changes_selected_control(self):
+        a={"hair_physics":{"HairFront":{"parameters":{"x":.5,"y":.8}}},"hair":[1]}
+        o={"category":"HairFront","id":"x","old":.5,"new":.6}
+        b=expected_native_state(a,o,"new")
+        self.assertEqual(a["hair_physics"]["HairFront"]["parameters"]["x"],.5)
+        self.assertEqual(b["hair_physics"]["HairFront"]["parameters"],{"x":.6,"y":.8})
+        with self.assertRaises(RuntimeError):expected_native_state(a,{**o,"old":.1},"new")

@@ -1,7 +1,7 @@
 name: R05 source and native contracts
 on:
   push:
-    paths: ['runtime_validation.py','tests/test_face_evidence.py','face_body_fit.py','hair_detail.py','outfit_fit.py','appearance_fit.py','texture_fit.py','texture_detail.py','raster_review.py','native_validation.py','process_identity.py','tests/test_r05_remaining.py','tests/run_r05_dynamic.py','tests/test_texture_fit.py','tests/test_texture_detail.py','tests/test_hair_detail.py','reference_pipeline.py','auto_generate.py','assembly.py','cold_validation.py','native_output.py','tests/test_r05_reference.py','tests/test_assembly.py','tests/test_cold_validation.py','tests/test_native_output.py','.github/workflows/r05-contracts.yml']
+    paths: ['physics_repair.py','tests/test_physics_repair.py','runtime_validation.py','tests/test_face_evidence.py','face_body_fit.py','hair_detail.py','outfit_fit.py','appearance_fit.py','texture_fit.py','texture_detail.py','raster_review.py','native_validation.py','process_identity.py','tests/test_r05_remaining.py','tests/run_r05_dynamic.py','tests/test_texture_fit.py','tests/test_texture_detail.py','tests/test_hair_detail.py','reference_pipeline.py','auto_generate.py','assembly.py','cold_validation.py','native_output.py','tests/test_r05_reference.py','tests/test_assembly.py','tests/test_cold_validation.py','tests/test_native_output.py','.github/workflows/r05-contracts.yml']
   workflow_dispatch:
 jobs:
   contracts:
@@ -31,5 +31,7 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_review_fit.py' -v
       - run: python -m unittest discover -s tests -p 'test_appearance_fit.py' -v
       - run: python -m unittest discover -s tests -p 'test_raster_accessory_review.py' -v
+      - run: python -m unittest discover -s tests -p 'test_physics_repair.py' -v
+      - run: python -m unittest discover -s tests -p 'test_r07_gate.py' -v
       - run: python tests/audit_native_calls14.py
       - run: python tests/run_r05_dynamic.py
