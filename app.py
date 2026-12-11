@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import subprocess
+import threading
 import sys
 import secrets
 import uuid
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parent
 MODELS = ROOT / "models"
 MAX_BYTES = 20 * 1024 * 1024
 TOKEN = secrets.token_urlsafe(32)
+GENERATE_LOCK = threading.Lock()
 
 def setup_dirs():
     for name in ("models", "output", "logs", "runtime/temp"):
@@ -115,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         page = (ROOT / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
         self.send_data(200, page.encode(), "text/html; charset=utf-8")
     def do_POST(self):
-        if (not self.allowed() or self.path not in ("/analyze", "/decompose")
+        if (not self.allowed() or self.path not in ("/analyze", "/decompose", "/generate")
                 or self.headers.get("X-Vloid-Token") != TOKEN
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"):
             return self.reply(403, {"error": "Forbidden"})
@@ -126,6 +128,35 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if len(raw) != size:
                 raise ValueError("Incomplete upload")
+            if self.path == "/generate":
+                from PIL import Image, ImageOps
+                worker = ROOT/"runtime/ai-venv/Scripts/python.exe"
+                if not worker.is_file():
+                    raise RuntimeError("Run setup-ai.cmd first")
+                if not GENERATE_LOCK.acquire(blocking=False):
+                    return self.reply(409, {"error":"Generation already running"})
+                try:
+                    job = ROOT/"output"/("avatar-"+uuid.uuid4().hex)
+                    job.mkdir()
+                    img = job/"input.png"
+                    with Image.open(io.BytesIO(raw)) as im:
+                        if im.format not in ("PNG","JPEG","WEBP") or im.width*im.height>25_000_000:
+                            raise ValueError("Unsupported image")
+                        ImageOps.exif_transpose(im).convert("RGB").save(img)
+                    with (job/"generation.log").open("wb") as log:
+                        result = subprocess.run([str(worker), str(ROOT/"auto_generate.py"),
+                                                 "--image",str(img),"--out",str(job)],
+                                                cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,timeout=3600)
+                    if result.returncode:
+                        raise RuntimeError("Generation failed; see "+str((job/"generation.log").relative_to(ROOT)))
+                    files = [job/(job.name+ext) for ext in (".vroid",".vrm")]
+                    if not all(p.is_file() and p.stat().st_size>0 for p in files):
+                        raise RuntimeError("Native output missing")
+                    return self.reply(200,{"status":"draft_exported",
+                        "files":[p.relative_to(ROOT).as_posix() for p in files],
+                        "warning":"Visual fidelity and native reopen not verified."})
+                finally:
+                    GENERATE_LOCK.release()
             if self.path == "/decompose":
                 from PIL import Image, ImageOps
                 from seethrough_adapter import run
