@@ -110,11 +110,26 @@ def request_image_json(host,model,image,schema,instructions,message):
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     request=urllib.request.Request("http://"+host+"/api/chat",data=json.dumps(req).encode(),
                                   headers={"Content-Type":"application/json"})
-    with opener.open(request,timeout=600) as response:
-        result=json.load(response)
-    if result.get("error") or result.get("done") is not True or result.get("done_reason") not in (None,"stop"):
-        raise RuntimeError("Incomplete local fit response")
-    return json.loads(result["message"]["content"])
+    import time,uuid,urllib.error
+    from detail_diagnostics import record,error
+    log=Path(image).parent/"ai-calls.jsonl";ident=uuid.uuid4().hex;started=time.monotonic()
+    record(log,call_id=ident,status="sent",model=model,options=req["options"],schema=schema,message=message,instructions=instructions)
+    try:
+        with opener.open(request,timeout=600) as response:
+            body=response.read().decode("utf8",errors="replace")
+            record(log,call_id=ident,status="http_response",http_status=response.status,body=body,seconds=time.monotonic()-started)
+        result=json.loads(body)
+        if result.get("error") or result.get("done") is not True or result.get("done_reason") not in (None,"stop"):
+            raise RuntimeError("Incomplete local fit response")
+        parsed=json.loads(result["message"]["content"])
+        record(log,call_id=ident,status="parsed",result=parsed,seconds=time.monotonic()-started)
+        return parsed
+    except urllib.error.HTTPError as exc:
+        record(log,call_id=ident,status="http_error",http_status=exc.code,body=exc.read().decode("utf8",errors="replace"),**error(exc))
+        raise
+    except Exception as exc:
+        record(log,call_id=ident,status="failed",seconds=time.monotonic()-started,**error(exc))
+        raise
 
 def validate_variant(plan):
     if not isinstance(plan,dict) or set(plan)!={"variant","note"} or plan["variant"] not in ("F00","M00") or not isinstance(plan["note"],str):
