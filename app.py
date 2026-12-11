@@ -54,7 +54,7 @@ def anime_face(image,diagnostic_folder=None):
                          cwd=ROOT, timeout=300)
     if out.returncode:
         logging.error("Anime worker exited with code %s; see anime-worker logs",out.returncode)
-        raise RuntimeError("Anime inference failed; see logs/app.log")
+        raise RuntimeError("Anime inference failed; see anime-worker logs")
     return json.loads(out.stdout.decode("utf-8").splitlines()[-1])
 
 def analyze(raw, mode="photo", persist=True,diagnostic_folder=None):
