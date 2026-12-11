@@ -12,3 +12,11 @@
 
 ## 残件
 髪型・衣装・アクセサリー・色・UVの個別誤差測定と修正、複数反復による収束、写真とアバター間の検出精度、視点や姿勢差の較正、実機での改善・復元の確認。工程10は未完了。
+
+## 第二段階 — 領域比較と反復修正
+- 前回のCI run 48767350560 の工程10テスト7件は合格。
+- review_regions.py と review_worker.py: 工程04のMediaPipe multiclass segmentationを元画像とネイティブ正面画像に再適用し、髪・衣装・顔肌・身体肌のマスクの外接矩形比、充填率、Pillow ImageCms のLab符号化チャンネル中央値を比較。信頼度0.7未満、切れた領域、画素不足、共通姿勢の方向一致が不足する場合は未測定。Lab値は色の代理指標でDelta Eではない。
+- appearance_fit.py: 髪の既存ガイドScale、衣装の既存floatスライダー、単一色で復元可能な髪全体色に限定して小規模な修正を行う。再撮影による誤差低下、他の測定値の悪化、ネイティブ値の読戻し、構成グループと毛束統計の検査を行い、採否と復元を記録する。異常は停止。顔・身体は最大3回、外観は最大2回の試行（改善しなければ早期停止）に変更した。上限はアプリ側の設定で、収束保証ではない。
+- tests/test_appearance_fit.py 5件追加。実際のPillow/SciPy演算と人工マスク・姿勢・提案値を検証する。ネイティブ実機・全体フローの成立は未確認。
+- 公式資料: https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter および https://pillow.readthedocs.io/en/stable/reference/ImageCms.html
+- 残件: アクセサリー個別の識別・比較、衣装柄やUVの対応点比較と修正、肌・衣装の色の自動修正、実機の髪/衣装修正と復元、視点較正・実際の精度測定。工程10は未完了。
