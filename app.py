@@ -192,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
         page = (ROOT / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
         self.send_data(200, page.encode(), "text/html; charset=utf-8")
     def do_POST(self):
-        if (not self.allowed() or self.path not in ("/analyze", "/decompose", "/generate", "/ui-event") and not self.path.endswith("/cancel")
+        if (not self.allowed() or (self.path not in ("/analyze", "/decompose", "/generate", "/ui-event") and not (self.path.startswith("/jobs/") and self.path.endswith("/cancel")))
                 or self.headers.get("X-Vloid-Token") != TOKEN
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"):
             return self.reply(403, {"error": "Forbidden"})
