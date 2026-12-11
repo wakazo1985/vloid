@@ -3,7 +3,7 @@ import json,subprocess
 from pathlib import Path
 from native_output import digest
 
-def verify_vrm_runtime(root,out,export_report,env):
+def _verify_vrm_runtime(root,out,export_report,env):
     root=Path(root);out=Path(out)
     vrm=out/(out.name+".vrm")
     expected=export_report["vrm_receipt"]["sha256"]
@@ -21,3 +21,11 @@ def verify_vrm_runtime(root,out,export_report,env):
     if export_report["inspection"]["spring_bone"]["chains"]>0 and r.get("spring_motion_observed") is not True:
         raise RuntimeError("Exported springs did not move in external runtime")
     return r
+
+def verify_vrm_runtime(root,out,export_report,env):
+    from detail_diagnostics import error
+    from job_diagnostics import atomic_json
+    try:return _verify_vrm_runtime(root,out,export_report,env)
+    except Exception as exc:
+        atomic_json(Path(out)/"stage12-vrm-runtime-failure.json",{"passed":False,"sha256":export_report.get("vrm_receipt",{}).get("sha256"),**error(exc)})
+        raise
