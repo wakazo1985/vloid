@@ -22,7 +22,7 @@ class UVTests(unittest.TestCase):
     def test_refuse_empty_source(self):
         with self.assertRaises(ValueError):
             transfer_patch(Image.new("RGBA",(20,20),(255,0,0,255)),Image.new("RGBA",(20,20)),[0,0,1,1],[0,0,1,1])
-    def test_native_patch_fixture(self):
+    def native_fixture(self,action,bad=False):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);lab=root/"lab";out=root/"out";out.mkdir()
             (lab/"reviews").mkdir(parents=True);(lab/"saves").mkdir()
@@ -44,21 +44,33 @@ class UVTests(unittest.TestCase):
                 if name=="list_texture_layers":return {**b,"region_id":"r","layers":[row],"images":stack}
                 if name=="export_texture_layer":return {**b,"path":str(layer),"sha256":digest(layer)}
                 if name=="export_texture_guide":return {**b,"path":str(guide),"sha256":digest(guide),"current_group_type":"native/Tops"}
+                if name=="recolor_texture_layer":
+                    self.assertEqual(args["expected_layer_sha256"],digest(layer));self.assertEqual(args["expected_state_sha256"],"fixture")
+                    self.assertEqual(args["color"],[.2,.3,.4]);Image.new("RGBA",(40,40),(51,76,102,255)).save(layer)
+                    return {**b,"readback_verified":not bad}
                 if name=="replace_texture_layer":
                     staged=lab/"saves"/args["filename"]
                     self.assertEqual(digest(staged),args["expected_png_sha256"])
                     self.assertEqual(digest(layer),args["expected_layer_sha256"])
                     self.assertEqual(args["expected_state_sha256"],"fixture")
                     layer.write_bytes(staged.read_bytes())
-                    return {**b,"readback_verified":True}
+                    return {**b,"readback_verified":not bad}
                 raise AssertionError(name)
             def propose(kind,context,image=None):
                 return {"regions":{"ids":["r"],"note":""},"target":{"layer_id":"l","source":"1","note":""},
-                    "art":{"action":"patch","rgb":[0,0,0],"source_box":[0,0,1,1],"uv_box":[.25,.25,.75,.75],"note":""}}[kind]
-            r=asyncio.run(fit_textures(call,propose,out,lab,{"layers":[{"number":1,"file":"clothes.png","name":"clothes","source":"visible_photo_mask"}]}))
+                    "art":{"action":action,"rgb":[.2,.3,.4],"source_box":[0,0,1,1],"uv_box":[.25,.25,.75,.75],"note":""}}[kind]
+            task=fit_textures(call,propose,out,lab,{"layers":[{"number":1,"file":"clothes.png","name":"clothes","source":"visible_photo_mask"}]})
+            if bad:
+                with self.assertRaisesRegex(RuntimeError,"readback"):asyncio.run(task)
+                return
+            r=asyncio.run(task)
             self.assertEqual(r["status"],"native_uv_values_verified")
             self.assertEqual(r["edited_layers"],1)
             self.assertEqual(list((lab/"saves").iterdir()),[])
             self.assertEqual(calls[-1],"close_texture_editor")
-            with Image.open(layer) as im:self.assertEqual(im.getpixel((20,20)),(230,20,40,255))
+            with Image.open(layer) as im:self.assertEqual(im.getpixel((20,20)),(230,20,40,255) if action=="patch" else (51,76,102,255))
+    def test_native_patch_fixture(self):self.native_fixture("patch")
+    def test_native_recolor_fixture(self):self.native_fixture("recolor")
+    def test_unconfirmed_patch_rejected(self):self.native_fixture("patch",True)
+    def test_unconfirmed_recolor_rejected(self):self.native_fixture("recolor",True)
 if __name__=="__main__":unittest.main()
