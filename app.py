@@ -98,7 +98,7 @@ def analyze(raw, mode="photo", persist=True):
         report["report_file"] = "output/" + name
         dest = ROOT / "output" / name
         dest.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
-    logging.info("Analysis %s: face=%d pose=%d", name, len(face), len(pose))
+    logging.info("Analysis %s: face=%d pose=%d", report.get("report_file","in-memory"), len(face), len(pose))
     return report
 
 def analyze_full(raw,mode,job):
@@ -124,6 +124,9 @@ def analyze_full(raw,mode,job):
     (job/"evidence.json").write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf8")
     return data
 
+from ui_jobs import Jobs
+JOBS=Jobs(ROOT,GENERATE_LOCK,analyze_full)
+
 class Handler(BaseHTTPRequestHandler):
     def send_data(self, status, body, content_type):
         self.send_response(status)
@@ -138,7 +141,28 @@ class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
     def do_GET(self):
-        if not self.allowed() or self.path != "/":
+        if not self.allowed():
+            return self.reply(404,{"error":"Not found"})
+        if self.path.startswith('/jobs/'):
+            if self.headers.get('X-Vloid-Token') != TOKEN:return self.reply(403,{'error':'Forbidden'})
+            try:
+                parts=self.path.split('/')
+                if len(parts)==3:return self.reply(200,JOBS.get(parts[2]))
+                if len(parts)==4:
+                    p=JOBS.file(parts[2],parts[3])
+                    typ={'.png':'image/png','.json':'application/json','.log':'text/plain; charset=utf-8'}.get(p.suffix.lower(),'application/octet-stream')
+                    self.send_response(200)
+                    self.send_header("Content-Type",typ)
+                    self.send_header("Content-Length",str(p.stat().st_size))
+                    self.send_header("Cache-Control","no-store")
+                    self.send_header("X-Content-Type-Options","nosniff")
+                    self.end_headers()
+                    import shutil
+                    with p.open("rb") as f:shutil.copyfileobj(f,self.wfile)
+                    return
+            except (KeyError,OSError):return self.reply(404,{'error':'File unavailable'})
+            return self.reply(404,{'error':'Not found'})
+        if self.path != "/":
             return self.reply(404, {"error": "Not found"})
         page = (ROOT / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
         self.send_data(200, page.encode(), "text/html; charset=utf-8")
@@ -155,32 +179,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(raw) != size:
                 raise ValueError("Incomplete upload")
             if self.path == "/generate":
-                from PIL import Image, ImageOps
-                worker = ROOT/"runtime/ai-venv/Scripts/python.exe"
-                if not worker.is_file():
-                    raise RuntimeError("Run setup-ai.cmd first")
-                if not GENERATE_LOCK.acquire(blocking=False):
-                    return self.reply(409, {"error":"Generation already running"})
-                try:
-                    job = ROOT/"output"/("avatar-"+uuid.uuid4().hex)
-                    job.mkdir()
-                    img = job/"input.png"
-                    mode = self.headers.get("X-Vloid-Mode", "photo")
-                    analyze_full(raw,mode,job)
-                    with (job/"generation.log").open("wb") as log:
-                        result = subprocess.run([str(worker), str(ROOT/"auto_generate.py"),
-                                                 "--image",str(img),"--out",str(job)],
-                                                cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,timeout=3600)
-                    if result.returncode:
-                        raise RuntimeError("Generation failed; see "+str((job/"generation.log").relative_to(ROOT)))
-                    files = [job/(job.name+ext) for ext in (".vroid",".vrm")]
-                    if not all(p.is_file() and p.stat().st_size>0 for p in files):
-                        raise RuntimeError("Native output missing")
-                    return self.reply(200,{"status":"draft_exported",
-                        "files":[p.relative_to(ROOT).as_posix() for p in files],
-                        "warning":"Visual fidelity and native reopen not verified."})
-                finally:
-                    GENERATE_LOCK.release()
+                ident=JOBS.start(raw,self.headers.get("X-Vloid-Mode","photo"),int(self.headers.get("X-Vloid-VRM-Version","1")))
+                return self.reply(202,{"id":ident,"status":"running"})
             if self.path == "/decompose":
                 from PIL import Image, ImageOps
                 from seethrough_adapter import run
