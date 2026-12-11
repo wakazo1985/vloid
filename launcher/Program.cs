@@ -10,7 +10,7 @@ internal static class Program
     {
         if (args.Contains("--check-package"))
         {
-            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-anime.ps1","setup-seethrough.ps1"}
+            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py"}
                 .All(p=>File.Exists(Path.Combine(AppContext.BaseDirectory,p))) ? 0 : 2;
             return;
         }
@@ -30,6 +30,7 @@ internal sealed class Launcher : Form
     private readonly Button setup = new(){Text="セットアップ",AutoSize=true};
     private readonly Button start = new(){Text="アプリを起動",AutoSize=true};
     private readonly Button stop = new(){Text="停止",AutoSize=true,Enabled=false};
+    private readonly Button diagnostics = new(){Text="実機診断（工程02）",AutoSize=true};
     private readonly Button output = new(){Text="出力フォルダ",AutoSize=true};
     private readonly Button logs = new(){Text="ログフォルダ",AutoSize=true};
     private readonly CheckBox anime = new(){Text="イラスト解析もセットアップ（CUDA対応GPU）",Checked=true,AutoSize=true};
@@ -64,7 +65,7 @@ internal sealed class Launcher : Form
         layout.Controls.Add(picker,0,2);
         layout.Controls.Add(anime,0,3);
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true};
-        buttons.Controls.AddRange(new Control[]{setup,start,stop,output,logs});
+        buttons.Controls.AddRange(new Control[]{setup,start,stop,diagnostics,output,logs});
         layout.Controls.Add(buttons,0,4);
         layout.Controls.Add(progress,0,5);
         layout.Controls.Add(status,0,6);
@@ -74,6 +75,7 @@ internal sealed class Launcher : Form
         setup.Click+=async(_,_)=>await SetupAsync();
         start.Click+=async(_,_)=>await StartAsync();
         stop.Click+=(_,_)=>StopApp();
+        diagnostics.Click+=async(_,_)=>await DiagnosticsAsync();
         output.Click+=(_,_)=>OpenFolder("output");
         logs.Click+=(_,_)=>OpenFolder("logs");
         FormClosing+=(_,e)=>{
@@ -93,6 +95,7 @@ internal sealed class Launcher : Form
         start.Enabled=!busy&&!Running&&File.Exists(Local(@"runtime\venv\Scripts\python.exe"));
         setup.Enabled=!busy&&!Running;
         stop.Enabled=Running;
+        diagnostics.Enabled=!busy&&!Running&&File.Exists(Local(@"runtime\venv\Scripts\python.exe"));
         choose.Enabled=source.Enabled=anime.Enabled=!busy&&!Running;
     }
     private void Append(string text)
@@ -148,6 +151,29 @@ internal sealed class Launcher : Form
             }
             status.Text="セットアップ処理終了（実機生成は未検証）";Append(status.Text);
         }catch(Exception ex){status.Text="セットアップ失敗";Append(ex.Message);MessageBox.Show(this,ex.Message,"エラー");}
+        finally{busy=false;RefreshButtons();}
+    }
+    private async Task DiagnosticsAsync()
+    {
+        if(busy||Running)return;
+        using var dialog=new Form{Text="工程02：実機診断",Size=new Size(480,200),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false};
+        var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,Padding=new Padding(15),WrapContents=false};
+        panel.Controls.Add(new Label{Text="セットアップ済みの専用VRoid環境と公式サンプルを使用します。",AutoSize=true});
+        var native=new RadioButton{Text="VRoidネイティブ検査",Checked=true,AutoSize=true};
+        var gpu=new RadioButton{Text="See-through GPU推論検査",AutoSize=true};
+        var all=new RadioButton{Text="両方",AutoSize=true};
+        panel.Controls.Add(native);panel.Controls.Add(gpu);panel.Controls.Add(all);
+        var go=new Button{Text="検査を開始",DialogResult=DialogResult.OK,AutoSize=true};
+        panel.Controls.Add(go);dialog.Controls.Add(panel);dialog.AcceptButton=go;
+        if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+        var mode=all.Checked?"all":gpu.Checked?"gpu":"native";
+        busy=true;RefreshButtons();status.Text="実機診断中（詳細は出力フォルダ）";
+        try{
+            using var p=Launch(Info(Local(@"runtime\venv\Scripts\python.exe"),new[]{Local(@"tests\roadmap02_hardware.py"),mode}));
+            await p.WaitForExitAsync();
+            status.Text=p.ExitCode==0?"選択した診断が終了（全工程合格ではありません）":"実機診断失敗（results.json とログを確認）";
+            Append(status.Text);
+        }catch(Exception ex){status.Text="診断失敗";Append(ex.Message);}
         finally{busy=false;RefreshButtons();}
     }
     private async Task StartAsync()
