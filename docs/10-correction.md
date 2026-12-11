@@ -20,3 +20,12 @@
 - tests/test_appearance_fit.py 5件追加。実際のPillow/SciPy演算と人工マスク・姿勢・提案値を検証する。ネイティブ実機・全体フローの成立は未確認。
 - 公式資料: https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter および https://pillow.readthedocs.io/en/stable/reference/ImageCms.html
 - 残件: アクセサリー個別の識別・比較、衣装柄やUVの対応点比較と修正、肌・衣装の色の自動修正、実機の髪/衣装修正と復元、視点較正・実際の精度測定。工程10は未完了。
+
+## 第三段階 — ラスターとアクセサリーの修正
+- 前回の全体CI run 48768125979 は成功。工程10の累計12件の個別テストを含む。
+- review_regions.py: 衣装・髪の有効画素から16×16のマスク付き明度分布を取得し、平均を除いた共通セルの誤差を測定する。照明や姿勢に依存する代理指標で、UV対応の証明ではない。
+- raster_review.py: FaceSkin、BodySkin、衣装の正確な編集領域と既存可視ラスターを選び、公開元 recolor_texture_layer を強度0.25で試行する。衣装柄は既存のVLOID mapped artworkレイヤーの opacity を最大0.15変更。set_texture_layer_state を使用。書込み前のPNGとレイヤー状態を保存し、悪化時は元のPNGまたは不透明度を復元、実画素と状態・順序を再照合する。完全なUV再投影ではない。
+- accessory_review.py: list_accessories の実インスタンスから一つ選択。AIが提案する対応矩形を固定し、scikit-image structural_similarity による画像差を計測。位置1cm、回転15度、拡縮10%以内の単一ネイティブ制御のみ試行。悪化時に元の値を復元。独立したアクセサリー認識モデルではなく対応はAI推定で、見えない部品は対象外。部品形状の新規生成はしない。
+- auto_generate.py に両処理を接続。共通姿勢・領域・対応の不足時は未測定または見送りとする。予期しないネイティブ状態は処理停止。
+- tests/test_raster_accessory_review.py の追加5件（実SSIM・柄の指標・レイヤー状態・計画・位置上限）。CI run 48770185405 の該当ステップは合格。構文検査成功。模擬/演算テストと実機での修正成功は別。
+- 残件: UV模様の全面再投影、複数アクセサリーの独立対応、完全な視点/姿勢較正、全体の実機品質およびQwen実推論。実装対象の一部は代理指標のみで、最終テストの成否と品質を混同しない。
