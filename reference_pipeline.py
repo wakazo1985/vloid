@@ -1,5 +1,6 @@
 """Glue for existing landmark detectors and official See-through PSD output."""
 import json
+from job_diagnostics import atomic_json
 from pathlib import Path
 
 def evidence(raw, mode, job, analyze, decompose, segment_photo=None):
@@ -18,7 +19,7 @@ def evidence(raw, mode, job, analyze, decompose, segment_photo=None):
         data["psd"]=decompose(job/"input.png",job)
         if not data["psd"]:
             raise RuntimeError("See-through did not return a PSD")
-    (job/"evidence.json").write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf8")
+    atomic_json(job/"evidence.json",data)
     return data
 
 def visual_evidence(job, root):
