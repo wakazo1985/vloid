@@ -113,6 +113,16 @@ async def generate(image, out, host):
         im=ImageOps.exif_transpose(im).convert("RGB")
         im.thumbnail((1280,1280))
         im.save(out/"reference.png")
+    from reference_pipeline import visual_evidence
+    evidence, sheets = visual_evidence(out, ROOT)
+    prompt = [
+        "Use these measured reference landmarks and semantic layer previews as supporting evidence. Coordinates are normalized image x/y; pose visibility is model confidence. Face indices are detector-specific; do not treat them as native VRoid parameter IDs. PSD layer names and inferred occlusions are not verified geometry. Use the native slider ranges and previews.",
+        json.dumps(evidence,ensure_ascii=False),
+        BinaryContent(data=(out/"reference.png").read_bytes(),media_type="image/png"),
+    ]
+    for sheet in sheets:
+        prompt.extend(["Numbered PSD layer preview: "+sheet.name,
+                       BinaryContent(data=sheet.read_bytes(),media_type="image/png")])
     stem=out.name
     calls=[]
     async def guard(ctx, call_tool, name, tool_args):
@@ -137,7 +147,7 @@ async def generate(image, out, host):
         async with agent:
             result=await agent.run([
                 "Reconstruct this reference as an editable VRoid character. Compare native screenshots to this reference, adjust in a second pass. Call save_as and export_vrm with the current model token. Capture full_front, full_side, full_back. The output filename is "+stem+". State any unmatched features.",
-                BinaryContent(data=(out/"reference.png").read_bytes(),media_type="image/png")],
+                *prompt],
                 usage_limits=UsageLimits(request_limit=35,tool_calls_limit=70),
                 model_settings={"temperature":0.1,"parallel_tool_calls":False})
     (out/"agent-result.txt").write_text(str(result.output),encoding="utf8")
@@ -170,7 +180,8 @@ def main():
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.openai import OpenAIProvider
         from pydantic_ai.usage import UsageLimits
-        print("Agent framework imports OK")
+        from psd_tools import PSDImage
+        print("Agent framework and PSD library imports OK")
         return
     if a.setup:
         with server() as (host,env):
