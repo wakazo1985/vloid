@@ -73,7 +73,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if digest(vrm)!=expected:raise RuntimeError("Exported VRM hash mismatch")
     dest=root/"runtime/vrm-check";node=root/"runtime/node-v22.16.0-win-x64/node.exe"
     script=dest/"vrm-runtime-check.mjs";report=out/"stage12-vrm-runtime.json"
-    if not all(p.is_file() for p in (node,script,dest/"vrm-expression-check.mjs",dest/"vrm-rig-check.mjs",dest/"vrm-spring-check.mjs")):raise RuntimeError("Local VRM runtime setup missing")
+    if not all(p.is_file() for p in (node,script,dest/"vrm-expression-check.mjs",dest/"vrm-rig-check.mjs",dest/"vrm-spring-check.mjs",dest/"vrm-mesh-check.mjs")):raise RuntimeError("Local VRM runtime setup missing")
     if report.exists():raise RuntimeError("Runtime report already exists")
     with (out/"stage12-vrm-runtime.log").open("wb") as log:
         subprocess.run([str(node),str(script),str(vrm),str(report)],cwd=dest,
@@ -102,6 +102,10 @@ def _verify_vrm_runtime(root,out,export_report,env):
     r["landmark_observation"]={"status":observed["status"],"report":landmark_report.name,"sha256":digest(landmark_report),"anatomical_review_required":True}
     from job_diagnostics import atomic_json
     r["collider_quality"]=verify_collider_quality(r["spring"])
+    mesh=r.get("mesh_intersections",{})
+    if mesh.get("status") not in ("no_cross_mesh_pairs","new_intersections_observed","baseline_intersections_observed","no_intersections_at_sampled_frames"):
+        atomic_json(report,r)
+        raise RuntimeError("Mesh intersection measurement failed or missing")
     atomic_json(report,r)
     if not r["collider_quality"]["passed"]:
         raise RuntimeError("Spring collider penetration detected; see stage12-vrm-runtime.json. Native settings require review and re-export.")

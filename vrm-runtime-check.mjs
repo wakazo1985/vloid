@@ -10,11 +10,12 @@ const [file,reportPath]=process.argv.slice(2);
 if(!file||!reportPath)throw Error('Expected VRM path and report path');
 const data=await readFile(file);
 const sha256=createHash('sha256').update(data).digest('hex');
-const html=`<!doctype html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","@pixiv/three-vrm":"/node_modules/@pixiv/three-vrm/lib/three-vrm.module.js"}}</script>`;
+const html=`<!doctype html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","@pixiv/three-vrm":"/node_modules/@pixiv/three-vrm/lib/three-vrm.module.js","three-mesh-bvh":"/node_modules/three-mesh-bvh/build/index.module.js"}}</script>`;
 const server=createServer(async(req,res)=>{
  try {
   const p=new URL(req.url,'http://127.0.0.1').pathname;
   if(p==='/'){res.setHeader('Content-Type','text/html');res.end(html);return}
+  if(p==='/mesh-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'vrm-mesh-check.mjs')));return}
   if(p==='/rig-check.mjs'||p==='/spring-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,p==='/rig-check.mjs'?'vrm-rig-check.mjs':'vrm-spring-check.mjs')));return}
   if(p==='/expression-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'vrm-expression-check.mjs')));return}
   if(p==='/avatar.vrm'){res.setHeader('Content-Type','application/octet-stream');res.end(data);return}
@@ -88,7 +89,12 @@ try {
   const {checkRig}=await import('/rig-check.mjs');
   const {checkSprings}=await import('/spring-check.mjs');
   const rig=checkRig(vrm,version);
-  const spring=await checkSprings(vrm,gltf,version);
+  const {createMeshMonitor}=await import('/mesh-check.mjs');
+  const meshMonitor=createMeshMonitor(vrm.scene,[...(vrm.springBoneManager?.joints||[])]);
+  vrm.springBoneManager?.reset();vrm.update(0);vrm.scene.updateMatrixWorld(true);
+  meshMonitor.sample('neutral',0);
+  const spring=await checkSprings(vrm,gltf,version,meshMonitor.sample);
+  const mesh_intersections=meshMonitor.report();
   const arm=vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
   const raw=vrm.humanoid.getRawBoneNode('leftUpperArm');
   const base=arm.quaternion.clone(),rawBase=raw.quaternion.clone();
@@ -115,7 +121,7 @@ try {
   head.quaternion.copy(headBase);vrm.update(1/60);
   return {engine:'@pixiv/three-vrm',meshes,skinned,materials,morphs,missing,
     expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,face_render:faceRender,face_evidence:faceEvidence,
-    rig,spring,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
+    rig,spring,mesh_intersections,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,
     spring_motion_observed:joints.length>0&&finite&&maxSpring>.001,
     passed:rawAngle>.01&&restored<.001&&facial.passed&&finite&&rig.passed&&spring.structure_passed&&(spring.motion_status==="observed"||spring.motion_status==="no_springs_declared")};

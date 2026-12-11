@@ -13,7 +13,7 @@ export function measureJointColliders(j){
   return {name:c.name,type:c.shape.type,distance:Number.isFinite(distance)?distance:null};
  });
 }
-export async function checkSprings(vrm,gltf,version){
+export async function checkSprings(vrm,gltf,version,onSample=null){
  const manager=vrm.springBoneManager,joints=[...(manager?.joints||[])],h=vrm.humanoid,scene=vrm.scene;
  const ext=gltf.parser.json.extensions||{};
  const chains=[],failures=[];
@@ -68,6 +68,7 @@ export async function checkSprings(vrm,gltf,version){
     const w=frame<120?Math.sin(frame/120*Math.PI*4)*.35:0;
     const a=frame<60?axis:frame<120?y:v;
     node.quaternion.copy(b).multiply(new Quaternion().setFromAxisAngle(a,w));update(1/60);
+    if(onSample&&[30,60,90,119,239].includes(frame))onSample(name,frame);
     for(let i=0;i<joints.length;i++){
      const q=joints[i].bone.quaternion,point=tip(joints[i]),r=rows[i];
      const rot=angle(base[i],q),step=angle(last[i],q),dist=point.distanceTo(positions[i]);

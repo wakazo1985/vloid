@@ -10,3 +10,8 @@
 ## 追加調査と修正
 CI 48808826355: 16/16テスト合格。公開VRM1サンプルの計測では最大6.689714mmのspring tail collider重なりを観測。メッシュ貫通とは別。測定時に上流のupdateWorldMatrixを明示呼び出し、最悪フレームを保存。生成時に実測貫通を検出した場合は証跡保存後に失敗とする。既存の公開サンプルを勝手に書き換えない。
 VRM0: UniVRM公式リポジトリのAliciaSolid_vrm-0.51.vrmを固定コミット0c9d3359、Git blob a5aac1fbで取得する独立CIを追加。旧形式の結果は未確定。
+
+## Mesh intersections
+CI 48809497032: both official VRM1 and VRM0 samples passed the rig/motion checks. Collider overlap remains (VRM1 6.689714mm; VRM0 2.282531mm). No changes to samples or relaxation of threshold.
+Use three-mesh-bvh 0.9.8 StaticGeometryGenerator and MeshBVH.intersectsGeometry with actual posed world-space geometry. All cross-mesh pairs influenced by a spring node are sampled at neutral and five frames for each of three pose drivers. Baseline intersections and newly observed intersections are separate. No claim of complete mesh collision certification; containment, same-mesh self intersections, unsampled frames and native ownership still need evidence.
+Upstream: https://github.com/gkjohnson/three-mesh-bvh
