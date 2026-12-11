@@ -1,0 +1,46 @@
+# 工程02 — 公開コードの動作検証・比較
+状態: 未完了。2026-12-11 時点の確認記録。
+アプリ本体と配布EXEは変更しない。追加したのは検証コード・CI・本記録。
+
+## 実行済み・結果確認済み
+既存CI https://github.com/wakazo1985/vloid/actions/runs/48745239771
+- WindowsでPython依存関係導入・MediaPipeモデルロード: 成功。
+- 空画像の実推論で顔0・身体0: 成功。
+- Anime Face Detectorのモデルロード: 成功（陽性推論とは区別）。
+- 実PSDファイルの作成・読み込み・レイヤープレビュー: 成功（See-through推論ではない）。
+- Pydantic AIとPSDライブラリのimport: 成功（Qwen画像+ツール実行とは区別）。
+- アプリの既存単体テスト: 成功。VRoid実機を使わないテストはネイティブ操作成功の証拠ではない。
+
+## 今回追加・実行開始
+1. tests/roadmap02.py / .github/workflows/roadmap02.yml
+   https://github.com/wakazo1985/vloid/actions/runs/48746412145
+   - 公式サンプル portrait.jpg / pose.jpg: 現行アプリ経由の実推論で478点/33点を確認する。各3回、所要時間を記録。
+   - 空画像: 誤検出なしを確認。
+   - Anime Face Detector公式サンプル: YOLOv3とFaster R-CNNを各3回実推論、全検出の28点・有限値・検出数・ロード時間・推論時間を比較。
+   - 検出された顔の切り抜きで現行anime_workerの実推論・オフラインキャッシュ動作を検証。
+   - 入力SHA-256、パッケージのバージョン、OS、Python、結果JSONを成果物として保存。
+   - 注意: 上流例画像は1例のみ。切り抜きは検出結果に依存するため独立正解データではない。顔検出数・時間の比較は精度比較とは異なる。RAM/VRAM計測未実装。
+   - 最終結果は未確認。実行中を合格扱いしない。
+2. .github/workflows/roadmap02-cif.yml
+   https://github.com/wakazo1985/vloid/actions/runs/48746555542
+   - CustomItemForgeの上流を取得しコミットを記録、上流の指示に従いPython3.12でインストール、CLI --help、上流pytestを変更せず実行する。
+   - JUnit XMLと取得コミットを保存。実物の.vroidcustomitemは上流の校正サンプルがgitignoreされているため、別途正規サンプルを用意する必要がある。
+   - 最終結果未確認。
+
+## 技術別の残件
+|技術|実行済み|未実施・合格条件|
+|---|---|---|
+|MediaPipe|モデルロード、空画像推論|今回の正例結果確認、複数の正解付き画像で精度比較|
+|Anime Face Detector|モデルロード|今回の実推論結果確認、正面・斜め等の独立正解データ比較|
+|See-through|PSD読み込み基盤のみ|Windows CUDA実機で公式推論・PSD生成・レイヤー確認・VRAM計測|
+|VRoid Character MCP|連携コードと資料確認|正規VRoid対応版の専用コピーでdoctor、ツール列挙、編集・保存|
+|VRoid Studio MCP / MCP Bridge|資料・移植範囲確認|実APIの互換性と移植機能の実動作比較|
+|CustomItemForge|資料確認|上流CI結果・実アイテム検査|
+|Charakuru / Build VRoid Character|資料確認|採用する工程を実際の成果物で検証|
+|Qwen3-VL / Pydantic AI|ライブラリimport|ローカルモデルで実画像+ツール呼び出し・MCP応答|
+|StdGEN / CharacterGen / PAniC-3D / ECON / SiTH / PIFuHD|資料比較のみ|候補のGPU実測、利用条件確認、VROID経路と適合性の比較|
+|SciPy / VRM Add-on for Blender|資料のみ|実パラメーター最適化・VRM独立検証|
+
+## 判定
+工程02未完了。Windows標準GitHub-hostedランナーには使用者のRTX 5070 Tiや正規VRoid Studio対応版が存在することを確認できていない。GPU・VRoid実機・実アイテム検査はこのCIだけでは判定しない。
+現在の合格済み項目は限定的。残りのテストの実行結果を回収し、実機条件を満たして実測するまでは工程02を完了としない。フォルダ外への書き込み監査・取得コミットの固定・モデル別利用条件も未完。
