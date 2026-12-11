@@ -65,7 +65,7 @@ class Jobs:
         files=[]
         for p in sorted(folder.iterdir()):
             if p.is_symlink() or not p.is_file():continue
-            if p.suffix.lower() in (".png",".json",".log") or (state["status"]=="success" and p.name in (ident+".vroid",ident+".vrm")):
+            if p.suffix.lower() in (".png",".json",".jsonl",".log") or (state["status"]=="success" and p.name in (ident+".vroid",ident+".vrm")):
                 files.append({"name":p.name,"bytes":p.stat().st_size})
         state["files"]=files
         return state
