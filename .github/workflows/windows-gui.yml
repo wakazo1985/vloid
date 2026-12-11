@@ -4,6 +4,7 @@ on:
     paths:
       - 'launcher/**'
       - 'tests/roadmap02_hardware.py'
+      - 'tests/roadmap14_acceptance.py'
       - '*.py'
       - '*.ps1'
       - '*.mjs'
@@ -28,7 +29,7 @@ jobs:
           Copy-Item -Path *.py,*.ps1,*.mjs,index.html,requirements.txt,README.md -Destination dist/VLOID
           Copy-Item -Path docs -Destination dist/VLOID/docs -Recurse
           New-Item -ItemType Directory -Force dist/VLOID/tests | Out-Null
-          Copy-Item tests/roadmap02_hardware.py -Destination dist/VLOID/tests/
+          Copy-Item tests/roadmap02_hardware.py,tests/roadmap14_acceptance.py -Destination dist/VLOID/tests/
           $exe = (Resolve-Path dist/VLOID/VLOID.exe).Path
           $p = Start-Process -FilePath $exe -ArgumentList '--check-package' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Package smoke check failed" }
