@@ -42,4 +42,20 @@ class OwnedTests(unittest.TestCase):
             with p.open("wb") as f:
                 r=run_owned([sys.executable,"-c","print('hello')"],cwd=d,stdout=f,timeout=10,cancel=threading.Event(),notify=lambda n,**kw:events.append(n))
             self.assertEqual(r.returncode,0);self.assertIn(b"hello",p.read_bytes());self.assertEqual(events,["owned_started","owned_stopped"])
+    @unittest.skipUnless(os.name=="nt","Windows Job Object kill-on-close test")
+    def test_parent_forced_exit_stops_owned_tree(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);beats=root/"beats"
+            child="import time,sys;from pathlib import Path;p=Path(sys.argv[1]);\nwhile True:\n with p.open('ab') as f:f.write(b'x');f.flush()\n time.sleep(.05)"
+            source="import sys,threading;from pathlib import Path;from owned_process import run_owned;\nwith open(sys.argv[2],'wb') as log:\n run_owned([sys.executable,'-c',sys.argv[1],sys.argv[3]],cwd=Path(sys.argv[2]).parent,stdout=log,timeout=60,cancel=threading.Event(),notify=lambda *a,**kw:None)"
+            parent=subprocess.Popen([sys.executable,"-c",source,child,str(root/"worker.log"),str(beats)],cwd=Path(__file__).resolve().parents[1])
+            try:
+                end=time.monotonic()+15
+                while not beats.exists() and parent.poll() is None and time.monotonic()<end:time.sleep(.05)
+                self.assertTrue(beats.exists())
+                parent.kill();parent.wait(timeout=10)
+                time.sleep(.5);size=beats.stat().st_size;time.sleep(.5)
+                self.assertEqual(beats.stat().st_size,size)
+            finally:
+                if parent.poll() is None:parent.kill();parent.wait(timeout=10)
 if __name__=="__main__":unittest.main()
