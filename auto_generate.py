@@ -124,8 +124,8 @@ async def generate(image, out, host, version=1):
     toolset=MCPToolset(StdioTransport(command=str(py),
         args=[str(UP/"launch.py"),"--lab",str(LAB),"--variant",template["variant"]],cwd=str(UP),env=env,
         keep_alive=False),tool_error_behavior="error",read_timeout=1200)
-    from checked_mcp import CheckedSession
-    async with toolset:
+    from checked_mcp import CheckedSession,logged_session
+    async with logged_session(toolset,out/"mcp-calls.jsonl"):
         native_call=await CheckedSession.connect(toolset,ROOT,out/"mcp-calls.jsonl")
         from assembly import assemble
         from hair_fit import fit_hair,proposer
@@ -189,7 +189,7 @@ async def generate(image, out, host, version=1):
     cold=MCPToolset(StdioTransport(command=str(py),
         args=[str(UP/"launch.py"),"--lab",str(LAB),"--model",str(saved_path)],cwd=str(UP),env=env,
         keep_alive=False),tool_error_behavior="error",read_timeout=1200)
-    async with cold:
+    async with logged_session(cold,out/"mcp-cold-calls.jsonl"):
         cold_call=await CheckedSession.connect(cold,ROOT,out/"mcp-cold-calls.jsonl")
         cold_report=await verify_cold(cold_call,out,LAB,before,exit_receipt,export_report["save_receipt"]["sha256"])
         if cold_report["status"]!="cold_reopen_verified":
