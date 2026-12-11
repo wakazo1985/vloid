@@ -6,7 +6,7 @@
 |---|---|---|
 | 07-01 | 全頂点変形 | automated_pass — 公開VRM両形式 |
 | 07-02 | 複合関節 | automated_pass — 公開VRM両形式 |
-| 07-03 | 可動範囲と変形破綻 | partial |
+| 07-03 | 可動範囲と変形破綻 | partial — 12個別回転・4複合角度・全三角形の面積崩壊検査、解剖学的上限は未認定 |
 | 07-04 | 未割当ウェイト | implemented |
 | 07-05 | ネイティブ骨格照合 | native_unverified |
 | 07-06 | 髪SpringBone個別照合 | native_unverified |
@@ -23,7 +23,7 @@
 | 07-17 | VRM1メッシュ交差 | sample_failure |
 | 07-18 | 自己交差 | implemented |
 | 07-19 | 内部貫通 | partial — all connected component probes against closed shell; open/open unresolved |
-| 07-20 | 初期交差判別 | partial — containment rejected, varying/persistent contact classified; intent unresolved |
+| 07-20 | 初期交差判別 | partial — proper interior crossing/containment rejected; contact intent not certified |
 | 07-21 | 全フレーム交差 | automated_pass — 両形式720動的フレーム実行確認。生成工程への適用追加 |
 | 07-22 | 髪修正制御 | implemented |
 | 07-23 | 衣装装飾個別修正 | native_unverified |

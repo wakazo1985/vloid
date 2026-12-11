@@ -336,13 +336,13 @@ def fault_metrics(report):
         count=p["new_intersection_samples"];samples=p["samples"]
         if type(count)!=int or type(samples)!=int or not 0<=count<=samples:
             raise RuntimeError("Invalid mesh metrics")
-        pairs[k]=(count,samples,p.get("neutral"))
+        pairs[k]=(count,samples,p.get("neutral"),p.get("proper_crossing_samples",0),p.get("neutral_crossing",False),p.get("baseline_containment_samples",0),p.get("neutral_containment")=="observed")
     for p in report["mesh_intersections"].get("self_intersections",[]):
         k=("self",p["index"])
         if k in pairs:raise RuntimeError("Duplicate self-intersection mesh")
         count,samples=p["new_intersection_samples"],p["samples"]
         if type(count)!=int or type(samples)!=int or not 0<=count<=samples:raise RuntimeError("Invalid self-intersection metrics")
-        pairs[k]=(count,samples,p.get("neutral"))
+        pairs[k]=(count,samples,p.get("neutral"),0,False,0,False)
     return joints,pairs
 
 def improves(current,trial):
@@ -353,11 +353,11 @@ def improves(current,trial):
         d,n,s=b[0][k]
         if s!=samples or n>count or d>depth+1e-6:return False
         better|=(n<count or d<depth-1e-6)
-    for k,(count,samples,neutral) in a[1].items():
-        n,s,v=b[1][k]
-        # Removing a baseline overlap is allowed; introducing one is not.
-        if s!=samples or (v is True and neutral is not True) or n>count:return False
-        better|=n<count or (neutral is True and v is False)
+    for k,(count,samples,neutral,cross,neutral_cross,contained,neutral_contained) in a[1].items():
+        n,s,v,c,nc,ct,nt=b[1][k]
+        # Never trade a collider improvement for worsening mesh contact.
+        if s!=samples or (v is True and neutral is not True) or n>count or c>cross or ct>contained or (nc and not neutral_cross) or (nt and not neutral_contained):return False
+        better|=n<count or (neutral is True and v is False) or c<cross or ct<contained or (neutral_cross and not nc) or (neutral_contained and not nt)
     return better
 
 async def cumulative_trials(initial,options,apply,measure,restore,record,max_trials=None,deadline=None):

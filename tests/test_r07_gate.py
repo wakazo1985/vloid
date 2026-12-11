@@ -87,3 +87,7 @@ class CoverageIntentTests(unittest.TestCase):
     def test_neutral_containment_rejected(self):
         r=verify_mesh_quality({"status":"baseline_intersections_observed","errors":[],"pairs":[{"a":0,"b":1,"neutral":True,"baseline_classification":"neutral_containment_observed","new_intersection_samples":0}]})
         self.assertFalse(r["passed"])
+
+    def test_baseline_interior_crossing_is_rejected(self):
+        r=verify_mesh_quality({"status":"baseline_intersections_observed","errors":[],"pairs":[{"a":0,"b":1,"neutral":True,"neutral_crossing":True,"new_intersection_samples":0}]})
+        self.assertFalse(r["passed"]);self.assertEqual(len(r["interior_crossing_failures"]),1)

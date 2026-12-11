@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as THREE from 'three';
-import {inspectSkin,checkRig,canonicalSkinData} from '../vrm-rig-check.mjs';
+import {inspectSkin,checkRig,canonicalSkinData,triangleDeformation} from '../vrm-rig-check.mjs';
 import {checkSprings,measureJointColliders} from '../vrm-spring-check.mjs';
 import {VRMHumanoid,VRMSpringBoneManager,VRMSpringBoneJoint,VRMSpringBoneCollider,VRMSpringBoneColliderShapeSphere,VRMSpringBoneColliderShapeCapsule} from '@pixiv/three-vrm';
 function skinFixture(){
@@ -105,4 +105,11 @@ test('canonical positive skin identity survives unused bone removal and bone-ind
  assert.deepEqual(reordered.bones,original.bones);assert.deepEqual(reordered.values,original.values);
  mesh.geometry.attributes.skinWeight.setX(0,.5);
  assert.notDeepEqual(canonicalSkinData(mesh,path).values,original.values);
+});
+
+test('triangle deformation detects a newly collapsed triangle, not a neutral degenerate face',()=>{
+ const {scene,mesh}=skinFixture();scene.updateMatrixWorld(true);
+ const base=triangleDeformation([mesh]).areas;
+ mesh.geometry.attributes.position.setXYZ(2,.5,.5,0);
+ const r=triangleDeformation([mesh],base).results[0];assert.equal(r.new_near_collapse,1);assert.equal(r.invalid,0);
 });

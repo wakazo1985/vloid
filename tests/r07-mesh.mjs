@@ -81,3 +81,12 @@ test('open mesh inside closed shell is detected without surface crossing',()=>{
  const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);inner.position.x=0;scene.updateMatrixWorld(true);m.sample('head',1);
  const p=m.report().pairs[0];assert.equal(p.observations[1].surface,false);assert.equal(p.observations[1].containment,'observed');m.dispose();
 });
+
+test('proper interior crossing distinguishes intersecting surfaces from coplanar contact',()=>{
+ const scene=new Group(),bone=new Object3D();scene.add(bone);
+ const a=new Mesh(new PlaneGeometry(1,1),new MeshBasicMaterial()),b=new Mesh(new PlaneGeometry(1,1),new MeshBasicMaterial());
+ bone.add(a);scene.add(b);scene.updateMatrixWorld(true);
+ const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);
+ b.rotation.y=Math.PI/2;b.position.x=.1;b.position.y=.13;scene.updateMatrixWorld(true);m.sample('head',1);
+ const p=m.report().pairs[0];assert.equal(p.neutral,true);assert.equal(p.neutral_crossing,false);assert.equal(p.observations[1].crossing,true);assert.equal(p.proper_crossing_samples,1);m.dispose();
+});

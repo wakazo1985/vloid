@@ -293,3 +293,11 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r["status"],"observed_shared_target");self.assertEqual(r["shared_joint_keys"],["j"])
         trial["export_inventory"]["meshes"][0]["joint_keys"]=[]
         self.assertEqual(removed_target_response(base,trial)["status"],"ambiguous_export_changes")
+
+    def test_new_interior_crossing_cannot_be_hidden_by_baseline_contact(self):
+        a,b=report(False),report(False)
+        a["spring"]["joints"][0].update(max_penetration=.006,penetrating_samples=2,collision_samples=10)
+        b["spring"]["joints"][0].update(max_penetration=.003,penetrating_samples=1,collision_samples=10)
+        pair={"a":0,"b":1,"samples":28,"new_intersection_samples":0,"neutral":True,"proper_crossing_samples":0}
+        a["mesh_intersections"]["pairs"]=[pair];b["mesh_intersections"]["pairs"]=[{**pair,"proper_crossing_samples":1}]
+        self.assertFalse(improves(a,b))

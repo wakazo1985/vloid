@@ -42,6 +42,23 @@ def verify_rig_evidence(report,version,declared_chains):
             "native_target_coverage":"unconfirmed","collision_free":"unconfirmed",
             "collider_measurement":[{"index":c.get("index"),"status":c.get("collision_status","unmeasured")} for c in chains]}
 
+def verify_deformation_sweep(rig):
+    policy=rig.get("deformation_policy",{})
+    if policy.get("individual_angles_rad")!=[-.5,-.25,.25,.5] or policy.get("combined_angles_rad")!=[-.7,-.35,.35,.7]:
+        raise RuntimeError("Deformation sweep evidence missing")
+    failures=[]
+    for t in rig.get("trials",[]):
+        if t.get("status")=="missing":continue
+        if len(t.get("axes",[]))!=12 or any(not x.get("finite") for x in t["axes"]):
+            failures.append({"bone":t["name"],"reason":"incomplete individual rotation sweep"})
+    for p in rig.get("combined",[]):
+        if p.get("status")=="not_available":continue
+        if len(p.get("steps",[]))!=4:failures.append({"pose":p["label"],"reason":"incomplete combined sweep"})
+        for step in p.get("steps",[]):
+            for m in step["triangles"]:
+                if m.get("invalid") or m.get("new_near_collapse"):failures.append({"pose":p["label"],"radians":step["radians"],"mesh":m["mesh_index"],"invalid":m["invalid"],"near_collapse":m["new_near_collapse"]})
+    return {"passed":not failures,"failures":failures,"scope":"Numerical stress test; not anatomical joint-range certification"}
+
 def verify_collider_quality(spring):
     status=spring.get("collision_status")
     if status not in ("no_penetration_over_1mm_observed","coverage_incomplete","no_springs_declared","penetration_observed","invalid"):
@@ -61,7 +78,8 @@ def verify_mesh_quality(mesh):
     self_failed=[p for p in mesh.get("self_intersections",[]) if p.get("new_intersection_samples",0)>0]
     baseline=[{"a":p["a"],"b":p["b"],"classification":p.get("baseline_classification","unclassified")} for p in mesh.get("pairs",[]) if p.get("neutral") is True]
     contained=[p for p in mesh.get("pairs",[]) if p.get("baseline_classification")=="neutral_containment_observed" or p.get("baseline_containment_samples",0)>0]
-    return {"status":status,"failed_pairs":failed,"failed_self_intersections":self_failed,"baseline_contacts":baseline,"containment_failures":[{"a":p["a"],"b":p["b"]} for p in contained],"passed":status!="new_intersections_observed" and not failed and not self_failed and not contained,
+    crossing=[p for p in mesh.get("pairs",[]) if p.get("neutral_crossing") or p.get("proper_crossing_samples",0)>0]
+    return {"status":status,"failed_pairs":failed,"failed_self_intersections":self_failed,"baseline_contacts":baseline,"containment_failures":[{"a":p["a"],"b":p["b"]} for p in contained],"interior_crossing_failures":[{"a":p["a"],"b":p["b"],"neutral":p.get("neutral_crossing"),"samples":p.get("proper_crossing_samples",0)} for p in crossing],"passed":status!="new_intersections_observed" and not failed and not self_failed and not contained and not crossing,
             "full_mesh_collision_certification":"unconfirmed"}
 
 def native_physics_inventory(native,spring,exported_targets=None):
@@ -170,6 +188,10 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if r.get("facial",{}).get("passed") is not True or r["facial"].get("version")!=export_report["vrm_version_requested"]:
         raise RuntimeError("Required facial expressions or lookAt failed")
     r["rig_acceptance"]=verify_rig_evidence(r,export_report["vrm_version_requested"],export_report["inspection"]["spring_bone"]["chains"])
+    r["deformation_sweep"]=verify_deformation_sweep(r["rig"])
+    from job_diagnostics import atomic_json
+    atomic_json(report,r)
+    if not r["deformation_sweep"]["passed"]:raise RuntimeError("Near-collapsed triangle or incomplete deformation stress test; see runtime report")
     native=json.loads((out/"stage12-validation.json").read_text(encoding="utf8"))
     r["native_body_correspondence"]=compare_native_weighted_bones(json.loads((out/"stage12-rig-before.json").read_text(encoding="utf8")),r.get("export_inventory",{}))
     r["native_physics_inventory"]=native_physics_inventory(native,r["spring"],r.get("spring_targets"))

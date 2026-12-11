@@ -1,6 +1,6 @@
 // R07 independent rig diagnostics using the pinned Three.js and three-vrm runtime.
 // No replacement skinning or animation engine.
-import {Vector3,Quaternion} from 'three';
+import {Vector3,Quaternion,Triangle} from 'three';
 import {VRMHumanBoneName} from '@pixiv/three-vrm';
 export const REQUIRED=['hips','spine','head','leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftHand','rightHand','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','leftFoot','rightFoot'];
 const axes=[new Vector3(1,0,0),new Vector3(0,1,0),new Vector3(0,0,1)];
@@ -67,6 +67,31 @@ export function inspectSkin(meshes){
  if(!rows.length)failures.push('No skinned meshes');
  return {passed:!failures.length,rows,failures,samples,weightsByBone};
 }
+export function triangleDeformation(meshes,baseline=null){
+ const triangle=new Triangle(),results=[],areas=[];
+ for(const [meshIndex,mesh] of meshes.entries()){
+  const g=mesh.geometry,p=g.attributes.position,index=g.index,n=index?index.count:p.count;
+  if(n%3)throw Error('Non-triangular geometry');
+  const row={mesh_index:meshIndex,triangles:n/3,invalid:0,neutral_degenerate:0,new_near_collapse:0,max_area_ratio:0,min_area_ratio:null};
+  const data=new Float64Array(n/3);
+  const vertex=(i,v)=>mesh.getVertexPosition(index?index.getX(i):i,v).applyMatrix4(mesh.matrixWorld);
+  for(let i=0;i<n;i+=3){
+   vertex(i,triangle.a);vertex(i+1,triangle.b);vertex(i+2,triangle.c);
+   const area=triangle.getArea();data[i/3]=area;
+   if(!Number.isFinite(area)){row.invalid++;continue;}
+   if(baseline){
+    const ref=baseline[meshIndex][i/3];
+    if(!Number.isFinite(ref)){row.invalid++;continue;}
+    if(ref<=1e-12){row.neutral_degenerate++;continue;}
+    const ratio=area/ref;
+    row.max_area_ratio=Math.max(row.max_area_ratio,ratio);row.min_area_ratio=row.min_area_ratio===null?ratio:Math.min(row.min_area_ratio,ratio);
+    if(ratio<1e-4)row.new_near_collapse++;
+   }else if(area<=1e-12)row.neutral_degenerate++;
+  }
+  areas.push(data);results.push(row);
+ }
+ return {areas,results};
+}
 export function checkRig(vrm,version,legacyLimits=[]){
  const h=vrm.humanoid,scene=vrm.scene,meshes=[];
  scene.traverse(o=>{if(o.isSkinnedMesh)meshes.push(o)});
@@ -94,15 +119,15 @@ export function checkRig(vrm,version,legacyLimits=[]){
    }
    const baseline=capture(refs);
    const axesResults=[];
-   for(const axis of axes){
-    normalized.quaternion.copy(base).multiply(new Quaternion().setFromAxisAngle(axis,.25));refresh();
+   for(const axis of axes)for(const radians of [-.5,-.25,.25,.5]){
+    normalized.quaternion.copy(base).multiply(new Quaternion().setFromAxisAngle(axis,radians));refresh();
     const changed=compare(refs,baseline.result),moved=changed.max;
     const rawRotation=angle(rawBase,raw.quaternion);
     normalized.quaternion.copy(base);refresh();
     const restored=angle(rawBase,raw.quaternion);
     const restoredVertices=compare(refs,baseline.result),restoreError=restoredVertices.max;
     const finite=[rawRotation,restored,moved,restoreError].every(Number.isFinite)&&baseline.finite&&!changed.invalid&&!restoredVertices.invalid;
-    axesResults.push({axis:axis.toArray(),raw_rotation:rawRotation,raw_restored:restored,max_vertex_motion:moved,vertex_restore_error:restoreError,finite});
+    axesResults.push({axis:axis.toArray(),radians,raw_rotation:rawRotation,raw_restored:restored,max_vertex_motion:moved,vertex_restore_error:restoreError,finite});
    }
    const rotation=axesResults.every(t=>t.finite&&t.raw_rotation>.01&&t.raw_restored<.001&&t.vertex_restore_error<1e-5);
    const deformation=refs.length?axesResults.some(t=>t.max_vertex_motion>EPS):null;
@@ -113,24 +138,27 @@ export function checkRig(vrm,version,legacyLimits=[]){
    if(!passed)failures.push('Bone motion/restore failed: '+name);
   }
   const all=meshes.flatMap(mesh=>Array.from({length:mesh.geometry.attributes.position.count},(_,index)=>({mesh,index})));
-  const base=capture(all);
+  const base=capture(all),neutralTriangles=triangleDeformation(meshes).areas;
   for(const [label,roles] of [
    ['upper_body',['spine','chest','neck','head','leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftHand','rightHand']],
    ['lower_body',['hips','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','leftFoot','rightFoot']],
    ['hands',names.filter(n=>/Thumb|Index|Middle|Ring|Little/.test(n))]
   ]){
-   const driven=[];
-   for(const [i,name] of roles.entries()){
-    const node=h.getNormalizedBoneNode(name);if(!node)continue;
-    node.quaternion.multiply(new Quaternion().setFromAxisAngle(axes[i%3],(i%2?-.35:.35)));driven.push(name);
+   const driven=roles.filter(name=>h.getNormalizedBoneNode(name)),steps=[];
+   if(driven.length)for(const radians of [-.7,-.35,.35,.7]){
+    for(const [i,name] of driven.entries())h.getNormalizedBoneNode(name).quaternion.multiply(new Quaternion().setFromAxisAngle(axes[i%3],i%2?-radians:radians));
+    refresh();const changed=compare(all,base.result);
+    const triangles=triangleDeformation(meshes,neutralTriangles).results;
+    h.setNormalizedPose(pose);refresh();const restored=compare(all,base.result);
+    const invalid=changed.invalid+restored.invalid+(base.finite?0:1)+triangles.reduce((n,r)=>n+r.invalid,0);
+    steps.push({radians,invalid,maxMotion:changed.max,maxRestore:restored.max,triangles});
    }
-   refresh();const changed=compare(all,base.result),maxMotion=changed.max;
-   h.setNormalizedPose(pose);refresh();const restored=compare(all,base.result),maxRestore=restored.max;
-   const invalid=changed.invalid+restored.invalid+(base.finite?0:1);
-   combined.push({label,driven,vertices:all.length,invalid,maxMotion,maxRestore,status:!driven.length?'not_available':invalid||maxRestore>1e-5?'failed':'observed'});
+   const invalid=steps.reduce((n,s)=>n+s.invalid,0),maxMotion=Math.max(0,...steps.map(s=>s.maxMotion)),maxRestore=Math.max(0,...steps.map(s=>s.maxRestore));
+   combined.push({label,driven,vertices:all.length,invalid,maxMotion,maxRestore,steps,status:!driven.length?'not_available':invalid||maxRestore>1e-5?'failed':'observed'});
    if(invalid||maxRestore>1e-5)failures.push('Combined pose failed: '+label);
   }
  }finally{h.setNormalizedPose(pose);refresh();}
  return {version,required:requiredNames,trials,combined,unweighted_required:trials.filter(t=>t.required&&t.status==='bone_only_no_weighted_vertices').map(t=>t.name),skin:{passed:skin.passed,meshes:skin.rows,failures:skin.failures},failures,passed:failures.length===0,
+  deformation_policy:{individual_angles_rad:[-.5,-.25,.25,.5],combined_angles_rad:[-.7,-.35,.35,.7],near_collapse_area_ratio:1e-4,neutral_area_floor_m2:1e-12,scope:'Numerical stress poses, not anatomical joint range certification'},
   scope:'All imported humanoid bones rotated individually on three axes; skin weights and all affected vertex positions checked, combined poses cover all skinned vertices. Unweighted bones are explicitly identified. Anatomical joint limits and visual quality are not certified.'};
 }

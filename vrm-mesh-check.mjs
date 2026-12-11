@@ -1,5 +1,5 @@
 // R07 diagnostics only. Existing library handles posed geometry and intersection.
-import {Matrix4,Vector3,Ray,DoubleSide} from 'three';
+import {Matrix4,Vector3,Ray,DoubleSide,Line3} from 'three';
 import {MeshBVH,StaticGeometryGenerator} from 'three-mesh-bvh';
 
 const identity=new Matrix4();
@@ -21,6 +21,19 @@ function topology(g){
  const representatives=new Map();
  for(let i=0;i<ids.length;i++){const root=find(ids[i]);if(!representatives.has(root))representatives.set(root,i);}
  return {triangles,representatives:[...representatives.values()],closed:edges.size>0&&triangles.every(t=>new Set(t).size===3)&&[...edges.values()].every(n=>n===2)};
+}
+// Existing BVH/ExtendedTriangle determines the intersection; classify
+// strict noncoplanar interior crossing separately from touching/coincidence.
+export function properCrossing(a,b){
+ const line=new Line3(),epsilon=1e-6;
+ return a.bvhcast(b,identity,{intersectsTriangles:(x,y)=>{
+  if(!x.intersectsTriangle(y,line,true)||line.distance()<=epsilon)return false;
+  const straddles=(tri,plane)=>{
+   const d=[tri.a,tri.b,tri.c].map(v=>plane.distanceToPoint(v));
+   return Math.min(...d)<-epsilon&&Math.max(...d)>epsilon;
+  };
+  return straddles(x,y.plane)&&straddles(y,x.plane);
+ }});
 }
 export function selfIntersection(bvh,topo){
  return bvh.bvhcast(bvh,identity,{intersectsTriangles:(a,b,i,j)=>{
@@ -103,11 +116,12 @@ export function createMeshMonitor(scene,joints){
      // other tree's shapecast instead of enumerating every triangle.
      const surface=!disjoint&&a.bvh.intersectsGeometry(b.g,identity);
      const enclosed=surface?'surface_intersects':disjoint?'disjoint_bounds':containment(a,b);
-     test={a:a.revision,b:b.revision,surface,enclosed,hit:surface||enclosed==='observed'};pairCache.set(key,test);
+     const crossing=surface&&properCrossing(a.bvh,b.bvh);
+     test={a:a.revision,b:b.revision,surface,enclosed,crossing,hit:surface||enclosed==='observed'};pairCache.set(key,test);
     }
-    const {surface,enclosed,hit}=test;
-    if(driver==='neutral'){p.neutral=hit;p.neutral_containment=enclosed;}
-    p.observations.push({driver,frame,mode,hit,surface,containment:enclosed});
+    const {surface,enclosed,crossing,hit}=test;
+    if(driver==='neutral'){p.neutral=hit;p.neutral_containment=enclosed;p.neutral_crossing=crossing;}
+    p.observations.push({driver,frame,mode,hit,surface,crossing,containment:enclosed});
     if(mode!=='control'){p.samples++;if(hit)p.intersecting_samples++;
     if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}}
    }
@@ -127,7 +141,8 @@ export function createMeshMonitor(scene,joints){
    const controls=new Map(p.observations.filter(o=>o.mode==='control').map(o=>[o.driver+':'+o.frame,o.hit]));
    p.dynamic_only=[];p.also_in_control=[];p.control_missing=[];
    const dynamic=p.observations.filter(o=>o.mode==='dynamic'&&o.driver!=='neutral');
-   p.baseline_classification=!p.neutral?'no_neutral_contact':p.neutral_containment==='observed'?'neutral_containment_observed':dynamic.some(o=>!o.hit)?'neutral_contact_varies_with_pose':'persistent_neutral_contact_unclassified';
+   p.baseline_classification=!p.neutral?'no_neutral_contact':p.neutral_containment==='observed'?'neutral_containment_observed':p.neutral_crossing?'neutral_interior_crossing_observed':dynamic.some(o=>!o.hit)?'neutral_contact_varies_with_pose':'persistent_neutral_contact_unclassified';
+   p.proper_crossing_samples=dynamic.filter(o=>o.crossing).length;
    p.baseline_containment_samples=dynamic.filter(o=>o.containment==='observed').length;
    p.containment_indeterminate_samples=dynamic.filter(o=>o.containment==='indeterminate').length;
    for(const o of p.observations.filter(o=>o.mode==='dynamic'&&o.driver!=='neutral'&&o.hit&&p.neutral===false)){
