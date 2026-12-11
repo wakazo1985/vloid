@@ -79,10 +79,71 @@ async def bounded_trials(initial,options,apply,measure,restore,record,max_trials
             if not accepted:await restore(option)
     return {"status":"unresolved","trials":min(len(options),max_trials)}
 
+def fault_metrics(report):
+    # Compare identical joint and mesh-pair coverage, not an aggregate that
+    # could hide a newly introduced collision elsewhere.
+    joints={}
+    for j in report["spring"]["joints"]:
+        k=(j["index"],j["name"],j.get("child"))
+        if k in joints:raise RuntimeError("Duplicate spring joint")
+        depth=j.get("max_penetration",0)
+        count=j.get("penetrating_samples",0)
+        samples=j.get("collision_samples",0)
+        if not number(depth) or depth<0 or type(count)!=int or type(samples)!=int or not 0<=count<=samples:
+            raise RuntimeError("Invalid collider metrics")
+        joints[k]=(depth,count,samples)
+    pairs={}
+    for p in report["mesh_intersections"]["pairs"]:
+        k=(p["a"],p["b"])
+        if k in pairs:raise RuntimeError("Duplicate mesh pair")
+        count=p["new_intersection_samples"];samples=p["samples"]
+        if type(count)!=int or type(samples)!=int or not 0<=count<=samples:
+            raise RuntimeError("Invalid mesh metrics")
+        pairs[k]=(count,samples,p.get("neutral"))
+    return joints,pairs
+
+def improves(current,trial):
+    a,b=fault_metrics(current),fault_metrics(trial)
+    if a[0].keys()!=b[0].keys() or a[1].keys()!=b[1].keys():return False
+    better=False
+    for k,(depth,count,samples) in a[0].items():
+        d,n,s=b[0][k]
+        if s!=samples or n>count or d>depth+1e-6:return False
+        better|=(n<count or d<depth-1e-6)
+    for k,(count,samples,neutral) in a[1].items():
+        n,s,v=b[1][k]
+        if s!=samples or v!=neutral or n>count:return False
+        better|=n<count
+    return better
+
+async def cumulative_trials(initial,options,apply,measure,restore,record,max_trials=8):
+    if quality(initial):return {"status":"not_needed","trials":0,"options":[]}
+    current=initial;kept=[];attempted=0;committed=False
+    try:
+        for option in options[:max_trials]:
+            attempted+=1;retain=False
+            try:
+                await apply(option)
+                report=await measure(attempted)
+                changed=exported_stiffness_changes(current,report)
+                retain=bool(changed) and motion_preserved(initial,report) and (quality(report) or improves(current,report))
+                record({"trial":attempted,"option":option,"retained":retain,"exported_stiffness_changes":changed,"collider":report["spring"].get("collision_status"),"mesh":report["mesh_intersections"].get("status")})
+                if retain:
+                    kept.append(option);current=report
+                    if quality(current):
+                        committed=True
+                        return {"status":"candidate_accepted","trials":attempted,"options":kept.copy()}
+            finally:
+                if not retain:await restore(option)
+        return {"status":"unresolved","trials":attempted,"options":[]}
+    finally:
+        if not committed:
+            for option in reversed(kept):await restore(option)
+
 async def repair_native_physics(call,root,out,lab,env,version):
     root,out,lab=map(Path,(root,out,lab))
     directory=out/"stage11-physics-trials";directory.mkdir(exist_ok=False)
-    receipt={"status":"incomplete","trials":[],"limitations":["Bounded empirical native stiffness trials, not a native-to-export ID map. Full runtime and cold reopen still required."]}
+    receipt={"status":"incomplete","trials":[],"limitations":["Bounded cumulative native stiffness trials, not a native-to-export ID map. Full runtime and cold reopen still required."]}
     def persist():save_json(directory/"report.json",receipt)
     def record(entry):receipt["trials"].append(entry);persist()
     persist()
@@ -109,20 +170,22 @@ async def repair_native_physics(call,root,out,lab,env,version):
         await status(call,token)
         return data
     baseline=await collect(call,token)
+    expected=copy.deepcopy(baseline)
     async def write(option,key):
         rows=await scoped_parameters(call,token,"hair_bones",category=option["category"])
         p=next((x for x in rows if x["id"]==option["id"]),None)
         if p is None or p.get("editable") is not True:raise RuntimeError("Physics native control identity lost")
         value=option[key]
         if key=="new":
-            same(baseline,await collect(call,token),"physics_before_trial")
+            same(expected,await collect(call,token),"physics_before_trial")
             if not equal_value(p.get("value"),option["old"]):raise RuntimeError("Stale native physics candidate")
         if not equal_value(p.get("value"),value):
             r=payload(await call("set_parameters",{"expected_model":token,"domain":"hair_bones","category":option["category"],"changes":[{"id":option["id"],"value":value}]}))
             if r.get("model_token")!=token or r.get("ok") is not True or r.get("settled") is not True or {v.get("id") for v in r.get("applied",[])}!={option["id"]}:raise RuntimeError("Physics native write unconfirmed")
         after=await scoped_parameters(call,token,"hair_bones",category=option["category"])
         if not any(x["id"]==option["id"] and equal_value(x.get("value"),value) for x in after):raise RuntimeError("Physics native readback differs")
-        same(expected_native_state(baseline,option,key),await collect(call,token),"physics_after_"+key)
+        expected["hair_physics"][option["category"]]["parameters"][option["id"]]=value
+        same(expected,await collect(call,token),"physics_after_"+key)
     try:
         initial=await measure(0)
         same(baseline,await collect(call,token),"physics_baseline_export")
@@ -132,10 +195,12 @@ async def repair_native_physics(call,root,out,lab,env,version):
                 options.extend(candidates(cat,await scoped_parameters(call,token,"hair_bones",category=cat)))
         receipt["initial"]={"collider":initial["spring"].get("collision_status"),"mesh":initial["mesh_intersections"].get("status")}
         receipt["candidate_count"]=len(options)
-        result=await bounded_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record)
+        result=await cumulative_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record)
         receipt["result"]=result;receipt["status"]=result["status"]
-        expected=expected_native_state(baseline,result["option"],"new") if result["status"]=="candidate_accepted" else baseline
-        same(expected,await collect(call,token),"physics_final_state")
+        final_expected=copy.deepcopy(baseline)
+        for option in result["options"]:
+            final_expected=expected_native_state(final_expected,option,"new")
+        same(final_expected,await collect(call,token),"physics_final_state")
         if result["status"]=="unresolved":raise RuntimeError("Native physics correction unresolved; see stage11-physics-trials/report.json")
         return receipt
     except Exception as exc:

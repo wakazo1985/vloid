@@ -1,5 +1,5 @@
 import asyncio,unittest
-from physics_repair import bounded_trials,motion_preserved,candidates,exported_stiffness_changes,expected_native_state
+from physics_repair import bounded_trials,motion_preserved,candidates,exported_stiffness_changes,expected_native_state,cumulative_trials,improves
 
 def report(clear,rot=.2,stiffness=None):
     if stiffness is None:stiffness=.6 if clear else .5
@@ -45,3 +45,28 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["hair_physics"]["HairFront"]["parameters"]["x"],.5)
         self.assertEqual(b["hair_physics"]["HairFront"]["parameters"],{"x":.6,"y":.8})
         with self.assertRaises(RuntimeError):expected_native_state(a,{**o,"old":.1},"new")
+
+    async def test_cumulative_repairs_keep_two_improvements_or_restore_all(self):
+        def measured(n):
+            r=report(n==2,stiffness=.5+.1*n)
+            r["spring"]["joints"][0].update(max_penetration=.006*(2-n)/2,penetrating_samples=2-n,collision_samples=10)
+            return r
+        for succeeds in (True,False):
+            state=[];records=[]
+            async def apply(o):state.append(o)
+            async def restore(o):self.assertEqual(state.pop(),o)
+            async def measure(i):return measured(len(state) if succeeds else 1)
+            r=await cumulative_trials(measured(0),[1,2],apply,measure,restore,records.append)
+            self.assertEqual(r["status"],"candidate_accepted" if succeeds else "unresolved")
+            self.assertEqual(state,[1,2] if succeeds else [])
+    def test_improvement_cannot_hide_new_collision_or_reduce_coverage(self):
+        a,b=report(False),report(False)
+        a["spring"]["joints"][0].update(max_penetration=.006,penetrating_samples=2,collision_samples=10)
+        b["spring"]["joints"][0].update(max_penetration=.003,penetrating_samples=1,collision_samples=10)
+        self.assertTrue(improves(a,b))
+        b["spring"]["joints"][0]["collision_samples"]=5
+        self.assertFalse(improves(a,b))
+        b["spring"]["joints"][0]["collision_samples"]=10
+        a["mesh_intersections"]["pairs"]=[{"a":0,"b":1,"samples":28,"new_intersection_samples":0}]
+        b["mesh_intersections"]["pairs"]=[{"a":0,"b":1,"samples":28,"new_intersection_samples":1}]
+        self.assertFalse(improves(a,b))
