@@ -165,8 +165,20 @@ async def generate(image, out, host):
         validation=await verify_reopen(toolset.direct_call_tool,out,LAB,export_report)
         if validation["status"]!="native_reopen_and_reedit_verified":
             raise RuntimeError("Native reopen validation incomplete")
+        from cold_validation import prepare_cold,verify_cold
+        before,exit_receipt=await prepare_cold(toolset.direct_call_tool,out,LAB)
+    saved_path=LAB/"saves"/(out.name+".vroid")
+    cold=MCPToolset(StdioTransport(command=str(py),
+        args=[str(UP/"launch.py"),"--lab",str(LAB),"--model",str(saved_path)],cwd=str(UP),env=env,
+        keep_alive=False),tool_error_behavior="error",read_timeout=1200)
+    async with cold:
+        cold_report=await verify_cold(cold.direct_call_tool,out,LAB,before,exit_receipt,export_report["save_receipt"]["sha256"])
+        if cold_report["status"]!="cold_reopen_verified":
+            raise RuntimeError("Cold reopen validation incomplete")
+    from runtime_validation import verify_vrm_runtime
+    runtime_report=await asyncio.to_thread(verify_vrm_runtime,ROOT,out,export_report,env)
     print(json.dumps({"status":"draft_exported","directory":out.relative_to(ROOT).as_posix(),
-                      "warning":"Native archive, VRM structural and same-process reopen/reedit checks passed; visual fidelity, dynamic physics and cold reopen not verified."}))
+                      "warning":"Native and external runtime checks passed; visual fidelity and collision-free behavior are not certified."}))
 
 def main():
     p=argparse.ArgumentParser()
