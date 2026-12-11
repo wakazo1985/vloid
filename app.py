@@ -127,7 +127,16 @@ def analyze_full(raw,mode,job):
 
 from job_diagnostics import atomic_json
 from ui_jobs import Jobs
-JOBS=Jobs(ROOT,GENERATE_LOCK,analyze_full)
+def decompose_only(raw,mode,job):
+    from PIL import Image,ImageOps
+    from seethrough_adapter import run
+    with Image.open(io.BytesIO(raw)) as im:
+        if im.format not in ("PNG","JPEG","WEBP") or im.width*im.height>25_000_000:raise ValueError("Unsupported image")
+        img=Path(job)/"input.png"
+        ImageOps.exif_transpose(im).convert("RGBA").save(img)
+    return {"status":"psd_only","files":run(img,job)}
+
+JOBS=Jobs(ROOT,GENERATE_LOCK,analyze_full,decompose_only)
 
 class Handler(BaseHTTPRequestHandler):
     def send_data(self, status, body, content_type):
@@ -194,37 +203,10 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if len(raw) != size:
                 raise ValueError("Incomplete upload")
-            if self.path == "/generate":
-                ident=JOBS.start(raw,self.headers.get("X-Vloid-Mode","photo"),int(self.headers.get("X-Vloid-VRM-Version","1")))
-                return self.reply(202,{"id":ident,"status":"running"})
-            if self.path == "/decompose":
-                if not GENERATE_LOCK.acquire(blocking=False):
-                    return self.reply(409, {"error":"Analysis or generation already running"})
-                try:
-                    from PIL import Image, ImageOps
-                    from seethrough_adapter import run
-                    with Image.open(io.BytesIO(raw)) as im:
-                        if im.format not in ("PNG", "JPEG", "WEBP") or im.width * im.height > 25_000_000:
-                            raise ValueError("Unsupported image")
-                        job = ROOT/"output"/uuid.uuid4().hex
-                        job.mkdir()
-                        img = job/"input.png"
-                        ImageOps.exif_transpose(im).convert("RGBA").save(img)
-                    files = run(img, job)
-                    return self.reply(200, {"status":"psd_only","files":files})
-                finally:
-                    GENERATE_LOCK.release()
-            mode = self.headers.get("X-Vloid-Mode", "photo")
-            if mode not in ("photo", "anime"):
-                raise ValueError("Invalid mode")
-            if not GENERATE_LOCK.acquire(blocking=False):
-                return self.reply(409, {"error":"Analysis or generation already running"})
-            try:
-                job=ROOT/"output"/("analysis-"+uuid.uuid4().hex)
-                job.mkdir()
-                self.reply(200,analyze_full(raw,mode,job))
-            finally:
-                GENERATE_LOCK.release()
+            kind={"/generate":"generate","/analyze":"analyze","/decompose":"decompose"}[self.path]
+            mode="anime" if kind=="decompose" else self.headers.get("X-Vloid-Mode","photo")
+            ident=JOBS.start(raw,mode,int(self.headers.get("X-Vloid-VRM-Version","1")),kind=kind)
+            return self.reply(202,{"id":ident,"status":"running"})
         except Exception as exc:
             logging.exception("Analysis failed")
             self.reply(422, {"error": str(exc)})
