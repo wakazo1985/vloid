@@ -138,6 +138,12 @@ class Jobs:
         finally:
             with self.guard:
                 self.lock.release();self.active.discard(ident)
+    def history(self):
+        with self.guard:
+            rows=[{k:v for k,v in state.items() if k in ("id","status","stage","mode","version","created_at","updated_at","error","kind")} for state in self.jobs.values()]
+            for row in rows:
+                if row["id"] in self.active and row["status"] in TERMINAL:row["status"]="running"
+        return sorted(rows,key=lambda r:r.get("created_at",r.get("updated_at","")),reverse=True)
     def get(self,ident):
         with self.guard:
             if ident not in self.jobs:raise KeyError("Unknown job")
