@@ -3,6 +3,24 @@ import json,subprocess
 from pathlib import Path
 from native_output import digest
 
+def verify_face_evidence(out,report):
+    out=Path(out).resolve()
+    facial=report["facial"];render=report.get("face_render",{})
+    expected={"neutral","neutral-restored",*facial["required"]}
+    files=render.get("files",[])
+    if render.get("status")!="captured" or len(files)!=len(expected) or {f.get("name") for f in files}!=expected:
+        raise RuntimeError("Required front-face render evidence missing")
+    from PIL import Image
+    for f in files:
+        name=f["name"];relative="stage12-face-evidence/"+name+".png"
+        p=out/relative
+        if f.get("path")!=relative or p.is_symlink() or not p.resolve().is_relative_to(out) or not p.is_file() or digest(p)!=f.get("sha256") or p.stat().st_size!=f.get("bytes"):
+            raise RuntimeError("Face evidence identity mismatch: "+name)
+        with Image.open(p) as im:
+            if im.format!="PNG" or im.size!=(512,512):raise RuntimeError("Invalid face evidence image: "+name)
+            im.verify()
+    return render
+
 def _verify_vrm_runtime(root,out,export_report,env):
     root=Path(root);out=Path(out)
     vrm=out/(out.name+".vrm")
@@ -20,6 +38,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
         raise RuntimeError("VRM runtime report invalid")
     if r.get("facial",{}).get("passed") is not True or r["facial"].get("version")!=export_report["vrm_version_requested"]:
         raise RuntimeError("Required facial expressions or lookAt failed")
+    verify_face_evidence(out,r)
     if export_report["inspection"]["spring_bone"]["chains"]>0 and r.get("spring_motion_observed") is not True:
         raise RuntimeError("Exported springs did not move in external runtime")
     return r
