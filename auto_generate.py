@@ -172,9 +172,15 @@ async def generate(image, out, host):
             source=json.loads((out/"evidence.json").read_text(encoding="utf8"))
             correction_report=await correct(toolset.direct_call_tool,
                 review_proposer(host,MODEL,out/"reference.png"),
-                lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
+                lambda image,mode:detect(ROOT,image,mode),source,out,LAB,rounds=3)
             if correction_report["status"]!="correction_reviewed":
                 raise RuntimeError("Correction review incomplete")
+            from appearance_fit import refine,proposer as appearance_proposer
+            appearance_report=await refine(toolset.direct_call_tool,
+                appearance_proposer(host,MODEL,out/"reference.png"),
+                lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
+            if appearance_report["status"]!="appearance_reviewed":
+                raise RuntimeError("Appearance review incomplete")
             async with agent:
                 result=await agent.run([
                 "Face/body/eye, hair, clothing and accessory values have already been fitted and read back by stages 05–10 (including measured corrections where supported). Preserve them and the current model. Only review and export; do not edit the model or apply presets. Compare native screenshots to the reference. Call save_as and export_vrm with the current model token. Capture full_front, full_side, full_back. The output filename is "+stem+". State any unmatched features.",
