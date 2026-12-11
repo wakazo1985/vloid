@@ -1,0 +1,46 @@
+name: Roadmap 02 - VRoid MCP upstream checks
+on:
+  push:
+    paths:
+      - '.github/workflows/roadmap02-vroid.yml'
+  workflow_dispatch:
+jobs:
+  upstream-source-checks:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Retrieve upstream with revision
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force output/roadmap02 | Out-Null
+          git clone --depth 1 https://github.com/froz3ncore/VRoid-Character-MCP.git output/roadmap02/VRoid-Character-MCP
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C output/roadmap02/VRoid-Character-MCP rev-parse HEAD | Set-Content output/roadmap02/vroid-revision.txt
+      - name: Install upstream dependencies and run published checks
+        shell: powershell
+        working-directory: output/roadmap02/VRoid-Character-MCP
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "$(Join-Path $PWD '.venv/Scripts');$env:PATH"
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/run_checks.ps1 -Manifest
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roadmap02-vroid-source-results
+          path: |
+            output/roadmap02/vroid-revision.txt
+            output/roadmap02/VRoid-Character-MCP/**/checks.json
+          if-no-files-found: warn
