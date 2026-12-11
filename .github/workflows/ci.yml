@@ -11,6 +11,7 @@ jobs:
       - run: python -m compileall -q app.py anime_worker.py seethrough_adapter.py vroid_export.py auto_generate.py reference_pipeline.py photo_parts.py face_body_fit.py hair_fit.py hair_detail.py outfit_fit.py texture_fit.py texture_detail.py uv_island.py hand_nail.py assembly.py review_fit.py review_worker.py review_regions.py appearance_fit.py raster_review.py accessory_review.py native_output.py native_validation.py cold_validation.py runtime_validation.py ui_jobs.py tests
       - run: python -m unittest discover -s tests -p 'test_app.py' -v
       - run: python -m unittest discover -s tests -p 'test_ui_jobs.py' -v
+      - run: python -m unittest discover -s tests -p 'test_acceptance14.py' -v
       - run: python -m unittest discover -s tests -p 'test_auto_generate.py' -v
       - run: python -m unittest discover -s tests -p 'test_reference_pipeline.py' -v
       - run: python -m unittest discover -s tests -p 'test_seethrough.py' -v
