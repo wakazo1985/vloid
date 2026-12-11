@@ -33,9 +33,13 @@ class Jobs:
             cold=json.loads((folder/"stage12-cold-reopen.json").read_text(encoding="utf8"))
             runtime=json.loads((folder/"stage12-vrm-runtime.json").read_text(encoding="utf8"))
             if export.get("status")!="native_pair_verified" or cold.get("status")!="cold_reopen_verified" or runtime.get("passed") is not True:raise RuntimeError("検証未完了")
+            receipts={r["filename"]:r for r in export["files"]}
             for ext in (".vroid",".vrm"):
                 p=folder/(ident+ext)
-                if not p.is_file() or p.stat().st_size==0:raise RuntimeError("出力ファイル不足")
+                if p.is_symlink() or not p.is_file() or p.stat().st_size==0:raise RuntimeError("出力ファイル不足")
+                with p.open("rb") as stream:sha=hashlib.file_digest(stream,"sha256").hexdigest()
+                if sha!=receipts[p.name]["sha256"] or p.stat().st_size!=receipts[p.name]["bytes"]:raise RuntimeError("出力ファイルの整合性が確認できません")
+                if ext==".vrm" and runtime.get("sha256")!=sha:raise RuntimeError("VRM検証対象が一致しません")
             self.update(ident,status="success",stage="12",completed=[k for k,_ in STAGES])
         except Exception as e:self.update(ident,status="failed",error=str(e))
         finally:self.lock.release()
