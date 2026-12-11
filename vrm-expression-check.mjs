@@ -3,7 +3,7 @@ const EPS=1e-5;
 const mouths=['aa','ih','ou','ee','oh'],blinks=['blink','blinkLeft','blinkRight'];
 const emotionNames=['happy','angry','sad','relaxed','surprised'];
 const finite=a=>a.every(Number.isFinite);
-const distance=(a,b)=>a.length===b.length?Math.max(0,...a.map((v,i)=>Math.abs(v-b[i]))):Infinity;
+const distance=(a,b)=>a.length===b.length?a.reduce((max,v,i)=>Math.max(max,Math.abs(v-b[i])),0):Infinity;
 const delta=(a,b)=>a.map((v,i)=>v-b[i]);
 const plus=(a,b)=>a.map((v,i)=>v+b[i]);
 const scaled=(a,w)=>a.map(x=>x*w);
@@ -73,25 +73,31 @@ export function checkExpressions(vrm,objects,version){
   // Exercise the actual lookAt applier via yaw/pitch, not an invented eye controller.
   neutral();
   const eyes=['leftEye','rightEye'].map(n=>vrm.humanoid.getRawBoneNode(n));
-  const gazeTrials=[];
+  const gazeTrials=[],gazeVectors=[];
   let gazeMode='missing';
   if(gaze){
-   gazeMode=gaze.applier?.constructor?.name||'unknown';
-   const boneMode=gazeMode.includes('Bone');
-   const expressionMode=gazeMode.includes('Expression');
+   gazeMode=gaze.applier?.constructor?.type||'unknown';
+   const boneMode=gazeMode==='bone';
+   const expressionMode=gazeMode==='expression';
    const initial=eyes.map(e=>e?.quaternion.clone());
    const baseline=state();
-   for(const [direction,yaw,pitch] of [['left',-15,0],['right',15,0],['up',0,-15],['down',0,15]]){
+   for(const [direction,yaw,pitch] of [['left',15,0],['right',-15,0],['up',0,-15],['down',0,15]]){
     neutral();gaze.yaw=yaw;gaze.pitch=pitch;update();
     const changes=eyes.map((e,i)=>e&&initial[i]?initial[i].angleTo(e.quaternion):null);
     const morphDelta=distance(state(),baseline);
-    const moved=boneMode?changes.every(v=>Number.isFinite(v)&&v>EPS):expressionMode&&morphDelta>EPS;
+    const expectedName='look'+direction[0].toUpperCase()+direction.slice(1);
+    const weight=expressionMode?manager.getValue(expectedName):null;
+    const otherWeights=expressionMode?['lookLeft','lookRight','lookUp','lookDown'].filter(n=>n!==expectedName).map(n=>manager.getValue(n)):[];
+    if(expressionMode)gazeVectors.push(delta(state(),baseline));
+    else if(boneMode)gazeVectors.push(eyes.flatMap(e=>e?e.quaternion.toArray():[]));
+    const moved=boneMode?changes.every(v=>Number.isFinite(v)&&v>EPS):expressionMode&&morphDelta>EPS&&Number.isFinite(weight)&&weight>EPS&&otherWeights.every(w=>w===0);
     neutral();
     const restored=boneMode?eyes.every((e,i)=>e&&initial[i]&&initial[i].angleTo(e.quaternion)<EPS):expressionMode&&distance(state(),baseline)<EPS;
     const passed=moved&&restored;
-    gazeTrials.push({direction,yaw,pitch,bone_angles:changes,morph_delta:morphDelta,restored,passed});
+    gazeTrials.push({direction,yaw,pitch,bone_angles:changes,morph_delta:morphDelta,expression_weight:weight,restored,passed});
     if(!passed)failures.push('LookAt failed: '+direction);
    }
+   if(gazeVectors.some((v,i)=>gazeVectors.slice(0,i).some(u=>distance(v,u)<EPS)))failures.push('LookAt directions are not distinct');
   }else failures.push('LookAt component missing');
   return {version,required,missing,trials,mixed,blink_distinct:distinct,look_at:{mode:gazeMode,trials:gazeTrials},failures,
    passed:missing.length===0&&failures.length===0&&mixed.length===2*(version===1?5:4)&&gazeTrials.length===4,
