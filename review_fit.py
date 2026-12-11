@@ -57,7 +57,7 @@ def detect(root,image,mode):
     py=Path(root)/"runtime/venv/Scripts/python.exe"
     if not py.is_file():raise RuntimeError("Reference detector runtime missing")
     from detail_diagnostics import run_capture
-    r=run_capture(Path(image).parent,"review-worker",[str(py),str(Path(root)/"review_worker.py"),"--image",str(image),"--mode",mode],cwd=root,text=True,encoding="utf8",timeout=300)
+    r=run_capture(Path(image).parent,"review-worker",[str(py),str(Path(root)/"review_worker.py"),"--image",str(image),"--mode",mode],cwd=root,text=True,encoding="utf8",timeout=300,env={**__import__("os").environ,"VLOID_JOB_DIR":str(Path(image).parent.resolve())})
     if r.returncode:raise RuntimeError("Review detector failed: "+"see review-worker logs")
     return json.loads(r.stdout.splitlines()[-1])
 
