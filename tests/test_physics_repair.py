@@ -1,5 +1,5 @@
 import asyncio,unittest
-from physics_repair import bounded_trials,motion_preserved,candidates,exported_stiffness_changes,expected_native_state,cumulative_trials,improves,general_candidates,exported_control_changes,GENERAL_ERROR_REDUCTION,GENERAL_AMPLITUDES
+from physics_repair import bounded_trials,motion_preserved,candidates,exported_stiffness_changes,expected_native_state,cumulative_trials,improves,general_candidates,exported_control_changes,GENERAL_ERROR_REDUCTION,GENERAL_AMPLITUDES,map_hair_targets,hair_mapping_options
 
 def report(clear,rot=.2,stiffness=None):
     if stiffness is None:stiffness=.6 if clear else .5
@@ -152,7 +152,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                     p,dest=map(Path,argv[-2:])
                     g=state["general"][amp_id]!=50;h=state["hair_physics"]["HairFront"]["parameters"][hair_id]!=.5
                     faults=2-int(g)-int(h and succeeds)
-                    r=report(faults==0,stiffness=.6 if h else .5)
+                    r=report(faults==0,stiffness=state["hair_physics"]["HairFront"]["parameters"][hair_id])
                     r["sha256"]=digest(p)
                     j=r["spring"]["joints"][0]
                     j["settings"]["drag"]=.5 if g else .4
@@ -168,5 +168,20 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(state,baseline)
                 writes=[args for name,args in calls if name=="set_parameters"]
                 self.assertEqual({x["domain"] for x in writes},{"general","hair_bones"})
-                self.assertEqual(len(writes),2 if succeeds else 4)
+                self.assertEqual(len(writes),4)
+                if succeeds:self.assertEqual(r["hair_mapping"]["status"],"all_hair_controls_observed")
                 self.assertTrue((out/"stage11-physics-trials"/"report.json").is_file())
+
+    async def test_native_hair_mapping_records_ambiguity_and_restores_every_probe(self):
+        state={"hair_physics":{"HairFront":{"groups":["a","b"],"parameters":{"hair_bones/a/Stiffness":.5,"hair_bones/b/Stiffness":.95}}}}
+        opts=list(hair_mapping_options(state))
+        self.assertAlmostEqual(opts[1]["new"],.85)
+        active=[];records=[]
+        async def apply(o):active.append(o)
+        async def restore(o):self.assertEqual(active.pop(),o)
+        async def measure(i):return report(True,stiffness=active[-1]["new"] if active else .5)
+        r=await map_hair_targets(report(True,stiffness=.5),opts,apply,measure,restore,records.append)
+        self.assertEqual(active,[])
+        self.assertEqual(r["status"],"incomplete")
+        self.assertTrue(all(x["status"]=="shared_or_ambiguous_control_response" for x in r["groups"]))
+        self.assertTrue(all(x["restored_export_verified"] for x in r["groups"]))

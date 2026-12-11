@@ -104,6 +104,57 @@ def expected_native_state(baseline,option,key):
     params[option["id"]]=option[key]
     return expected
 
+def hair_mapping_options(state):
+    for category,entry in sorted(state.get("hair_physics",{}).items()):
+        for gid in sorted(entry["groups"]):
+            ident=f"hair_bones/{gid}/Stiffness"
+            if ident not in entry["parameters"]:
+                yield {"category":category,"id":ident,"group_id":gid,"status":"missing_control"}
+                continue
+            old=entry["parameters"][ident]
+            if not number(old) or not 0<=old<=1:
+                yield {"category":category,"id":ident,"group_id":gid,"status":"invalid_control"}
+                continue
+            new=old+.1 if old<=.9 else old-.1
+            yield {"category":category,"id":ident,"group_id":gid,"old":old,"new":new,"property":"stiffness"}
+
+def joint_mapping_signature(report):
+    return {(j["index"],j["name"],j.get("child")):j["settings"] for j in report["spring"]["joints"]}
+
+async def map_hair_targets(initial,options,apply,measure,restore,record):
+    """Causal association on the same native model. Every probe is restored.
+    A group may affect several runtime joints; overlapping mappings are retained
+    as ambiguous rather than inventing exclusive ownership.
+    """
+    result=[]
+    for i,option in enumerate(options,1):
+        row={"category":option["category"],"group_id":option["group_id"],"control":option["id"],"status":option.get("status","unconfirmed"),"joints":[]}
+        if "old" not in option:
+            result.append(row);record(row);continue
+        try:
+            await apply(option)
+            trial=await measure("map-"+str(i))
+            delta=exported_stiffness_changes(initial,trial)
+            row["joints"]=[{"index":j["index"],"name":j["name"],"child":j["child"]} for j in delta]
+            row["status"]="observed_control_response" if delta else "no_isolated_export_response"
+        finally:
+            await restore(option)
+        restored=await measure("restore-"+str(i))
+        if joint_mapping_signature(restored)!=joint_mapping_signature(initial):
+            raise RuntimeError("Native mapping probe export did not restore original spring settings")
+        row["restored_export_verified"]=True
+        result.append(row);record(row)
+    ownership={}
+    for row in result:
+        for joint in row["joints"]:
+            ownership.setdefault(joint["index"],[]).append([row["category"],row["group_id"]])
+    for row in result:
+        overlap=[j["index"] for j in row["joints"] if len(ownership[j["index"]])>1]
+        row["overlapping_joint_indices"]=overlap
+        if overlap:row["status"]="shared_or_ambiguous_control_response"
+    return {"status":"all_hair_controls_observed" if all(r["status"]=="observed_control_response" for r in result) else "incomplete",
+            "groups":result,"scope":"Reversible isolated native stiffness probes; not proof of every native mesh or static exemption"}
+
 def candidates(category,rows):
     for p in rows:
         if not p.get("id","").startswith("hair_bones/") or not p["id"].endswith("/Stiffness"):continue
@@ -193,7 +244,7 @@ async def cumulative_trials(initial,options,apply,measure,restore,record,max_tri
 async def repair_native_physics(call,root,out,lab,env,version):
     root,out,lab=map(Path,(root,out,lab))
     directory=out/"stage11-physics-trials";directory.mkdir(exist_ok=False)
-    receipt={"status":"incomplete","trials":[],"limitations":["Bounded cumulative native spring-property trials, not a full native-to-export ID map. Full runtime and cold reopen still required."]}
+    receipt={"status":"incomplete","trials":[],"mapping_trials":[],"limitations":["Bounded cumulative native spring-property trials, not a full native-to-export ID map. Full runtime and cold reopen still required."]}
     def persist():save_json(directory/"report.json",receipt)
     def record(entry):receipt["trials"].append(entry);persist()
     persist()
@@ -259,6 +310,17 @@ async def repair_native_physics(call,root,out,lab,env,version):
             final_expected=expected_native_state(final_expected,option,"new")
         same(final_expected,await collect(call,token),"physics_final_state")
         if result["status"]=="unresolved":raise RuntimeError("Native physics correction unresolved; see stage11-physics-trials/report.json")
+        # Map each hair group against the final accepted native state, even when
+        # the initial model required no correction. Probe values must be current.
+        final_state=await collect(call,token)
+        final_report=await measure("mapping-baseline")
+        if not quality(final_report):raise RuntimeError("Final native physics export failed repeat validation")
+        def record_mapping(row):receipt["mapping_trials"].append(copy.deepcopy(row));persist()
+        # Rebase the expected state for isolated reversible mapping probes.
+        expected.clear();expected.update(copy.deepcopy(final_state))
+        receipt["hair_mapping"]=await map_hair_targets(final_report,list(hair_mapping_options(final_state)),
+            lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record_mapping)
+        same(final_state,await collect(call,token),"physics_mapping_restored")
         return receipt
     except Exception as exc:
         receipt["error"]=repr(exc)

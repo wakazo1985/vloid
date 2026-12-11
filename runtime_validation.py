@@ -102,6 +102,21 @@ def _verify_vrm_runtime(root,out,export_report,env):
         r["native_physics_inventory"]["correction_evidence"]={"status":trial.get("status"),"accepted_options":trial.get("result",{}).get("options",[]),
             "observed_control_changes":[{"option":x.get("option"),"exported_changes":x.get("exported_control_changes",[]),"retained":x.get("retained",False)} for x in trial.get("trials",[])],
             "scope":"Empirical export-setting response, not exclusive mesh ownership"}
+        mapping=trial.get("hair_mapping",{})
+        r["native_physics_inventory"]["hair_mapping"]=mapping
+        chains=r["spring"].get("chains",[])
+        joint_targets={j["index"]:j for j in r.get("spring_targets",{}).get("joint_targets",[])}
+        groups={(g.get("category"),g.get("group_id")):g for g in mapping.get("groups",[])}
+        for target in r["native_physics_inventory"]["native_targets"]:
+            if target["kind"]!="hair":continue
+            g=groups.get((target["category"],target["id"]))
+            if not g or g.get("status")!="observed_control_response" or not g.get("restored_export_verified"):continue
+            indices=[j["index"] for j in g["joints"]]
+            if not indices or any(i not in joint_targets or not joint_targets[i]["meshes"] for i in indices):continue
+            target["status"]="observed_control_response"
+            target["runtime_joints"]=indices
+            target["runtime_chains"]=[c["index"] for c in chains if set(indices)&set(c["runtime_indices"])]
+            target["runtime_meshes"]=sorted({m["index"] for i in indices for m in joint_targets[i]["meshes"]})
     verify_face_evidence(out,r)
     from detail_diagnostics import run_capture
     python=root/"runtime/venv/Scripts/python.exe"
