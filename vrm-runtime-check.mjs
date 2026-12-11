@@ -15,6 +15,7 @@ const server=createServer(async(req,res)=>{
  try {
   const p=new URL(req.url,'http://127.0.0.1').pathname;
   if(p==='/'){res.setHeader('Content-Type','text/html');res.end(html);return}
+  if(p==='/expression-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'vrm-expression-check.mjs')));return}
   if(p==='/avatar.vrm'){res.setHeader('Content-Type','application/octet-stream');res.end(data);return}
   const path=resolve(root,'.'+decodeURIComponent(p));
   if(!path.startsWith(resolve(root,'node_modules')+sep)||!['.js','.mjs'].includes(extname(path)))throw Error('outside allowed module paths');
@@ -47,17 +48,10 @@ try {
   const required=['hips','spine','head','leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftHand','rightHand','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','leftFoot','rightFoot'];
   const missing=required.filter(k=>!vrm.humanoid.getNormalizedBoneNode(k)||!vrm.humanoid.getRawBoneNode(k));
   if(missing.length||!skinned||!materials)throw Error('Required imported bones or meshes missing: '+missing.join(','));
-  const manager=vrm.expressionManager;
-  const names=Object.keys(manager.expressionMap);
-  const morphState=()=>objects.flatMap(o=>Array.from(o.morphTargetInfluences));
-  const expressionTrials=[];
-  for(const name of names){
-    manager.resetValues();vrm.update(1/60);const a=morphState();
-    manager.setValue(name,1);vrm.update(1/60);const b=morphState();
-    const changed=a.some((x,i)=>Math.abs(x-b[i])>1e-5);
-    expressionTrials.push({name,weight:manager.getValue(name),morph_changed:changed});
-  }
-  manager.resetValues();vrm.update(1/60);
+  const {checkExpressions}=await import('/expression-check.mjs');
+  const version=gltf.parser.json.extensions?.VRMC_vrm?1:0;
+  const facial=checkExpressions(vrm,objects,version);
+  const expressionTrials=facial.trials;
   const arm=vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
   const raw=vrm.humanoid.getRawBoneNode('leftUpperArm');
   const base=arm.quaternion.clone(),rawBase=raw.quaternion.clone();
@@ -83,11 +77,11 @@ try {
   }
   head.quaternion.copy(headBase);vrm.update(1/60);
   return {engine:'@pixiv/three-vrm',meshes,skinned,materials,morphs,missing,
-    expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),
+    expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,
     raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,
     spring_motion_observed:joints.length>0&&finite&&maxSpring>.001,
-    passed:rawAngle>.01&&restored<.001&&expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6)&&finite&&(joints.length===0||maxSpring>.001)};
+    passed:rawAngle>.01&&restored<.001&&facial.passed&&finite&&(joints.length===0||maxSpring>.001)};
  });
  report.sha256=sha256;
  report.scope='CPU scene update; actual loader, morph and spring joints, not visual rendering or collision certification';
