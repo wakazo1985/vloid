@@ -1,0 +1,35 @@
+# VLOID — 画像からVRoidへ
+開発版 0.1.0 / Windows x64 / ローカル実行
+
+目的: 人物写真・イラストから編集可能な .vroid と配信用 .vrm を自動生成する。
+現段階は画像解析基盤。3D変換・VRoid保存は未実装であり、完成版ではない。
+
+## 起動
+ZIP展開後、初回のみ setup.cmd を実行（ネット接続必要、管理者権限不要）。
+以後は start.cmd。ローカルブラウザ画面で画像を選び、解析結果を確認する。
+コンソールを閉じると終了。画像は外部へ送信しない。
+Windows実機動作は未検証。
+
+## フォルダ完結
+runtime/ に Python、uv、依存ライブラリ、キャッシュと一時ファイル。
+models/ にモデル、output/ に解析結果、logs/ にログ。
+外部VRoid Studioの自動制御は未実装。今後、ユーザーが用意したVRoidの専用コピーを engine/VRoidStudio/ に置く方式を検証する。
+OS・ブラウザ自体のキャッシュなどはアプリによる完全な制御ができない。
+移動した場合は setup.cmd を再実行する必要がある場合がある。
+
+## 完成条件
+1. 写真とイラストで顔・全身・髪・衣装解析を比較検証。
+2. VRoidの専用コピーで内部制御の実機検証。既存モデルを変更しない。
+3. 形状・色・テクスチャの適合と見えない部分の推定。
+4. 正面・側面・背面プレビューの誤差評価。
+5. .vroid 保存→VRoid Studioで再編集、.vrm 出力→骨格・表情・物理演算検証。
+6. Windows上で初回セットアップ・再起動・オフライン・フォルダ内保存を確認。
+各工程で未検出や未実装を成功として表示しない。
+
+## 技術資料
+- MediaPipe Face/Pose Landmarker: https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/python / https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/python
+- イラスト顔検出候補: https://github.com/hysts/anime-face-detector
+- VRoid制御候補: https://github.com/brainrom/vroid-studio-mcp （VRoid 2.14.0向け）
+- VRoid髪・衣装制御候補: https://github.com/froz3ncore/VRoid-Character-MCP
+- 代替候補: https://github.com/mcjo79/vroid-mcp
+上記のVRoid連携コードは非公式。取り込み、配布、互換性は別途検証する。
