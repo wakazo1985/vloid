@@ -23,7 +23,8 @@ try{
  });
  await page.goto(origin);
  assert.equal(await page.locator('#generate').isDisabled(),true);
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/1sAAAAASUVORK5CYII=','base64');
+ const encoded=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=32;const x=c.getContext('2d');x.fillStyle='red';x.fillRect(0,0,32,32);return c.toDataURL('image/png').split(',')[1]});
+ const png=Buffer.from(encoded,'base64');
  await page.locator('#file').setInputFiles({name:'input.png',mimeType:'image/png',buffer:png});
  await page.waitForFunction(()=>!document.querySelector('#generate').disabled);
  await page.locator('#version').selectOption('0');
