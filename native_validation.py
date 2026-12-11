@@ -106,7 +106,16 @@ async def expression_review(call,token,out,lab,ids):
             checked(await call("preview_expression",{"expected_model":token,"expression":None}),token)
     restored=await expression_image(call,token,out,lab,"neutral-restored")
     if image_difference(base,restored)>max(.004,3*noise):raise RuntimeError("Neutral expression render not restored")
-    return {"neutral_repeat_difference":noise,"expressions":results,"all_visible_changes_observed":all(r["visible_difference_observed"] for r in results)}
+    # Native IDs are implementation-specific. Only exact recognized IDs are
+    # correlated with VRM presets; never infer a label from its array index.
+    aliases={"a":"aa","i":"ih","u":"ou","e":"ee","o":"oh","aa":"aa","ih":"ih","ou":"ou","ee":"ee","oh":"oh",
+             "blink":"blink","blink_l":"blinkLeft","blink_r":"blinkRight","blinkleft":"blinkLeft","blinkright":"blinkRight",
+             "joy":"happy","happy":"happy","angry":"angry","sorrow":"sad","sad":"sad","fun":"relaxed","relaxed":"relaxed","surprised":"surprised"}
+    mapped=[{**r,"preset":aliases[r["id"].casefold()]} for r in results if r["id"].casefold() in aliases]
+    missing_visible=[r["id"] for r in mapped if not r["visible_difference_observed"]]
+    return {"neutral_repeat_difference":noise,"expressions":results,"all_visible_changes_observed":all(r["visible_difference_observed"] for r in results),
+            "recognized_native_previews":mapped,"unrecognized_native_ids":[r["id"] for r in results if r["id"].casefold() not in aliases],
+            "recognized_preview_failures":missing_visible,"status":"failed" if missing_visible else "observed" if mapped else "unmapped"}
 
 async def verify_reopen(call,out,lab,export_report):
     out=Path(out);lab=Path(lab)
@@ -126,7 +135,9 @@ async def verify_reopen(call,out,lab,export_report):
         save_json(out/"stage12-raster-before.json",raster_before)
         rig_before=await body_reference(call,token,out,lab,"before")
         report["before"]=before;persist()
-        report["expression_preview"]=await expression_review(call,token,out,lab,sorted(before["expressions"]))
+        report["expression_preview"]=await expression_review(call,token,out,lab,sorted(before["expressions"]));persist()
+        if report["expression_preview"]["recognized_preview_failures"]:
+            raise RuntimeError("Native facial preview did not visibly deform: "+str(report["expression_preview"]["recognized_preview_failures"]))
         same(before,await collect(call,token))
         baseline,files=await capture(call,token,lab,out,"before-reopen")
         # Only a verified saved file in the dedicated copy may be reopened.
