@@ -26,7 +26,7 @@ if (!(Test-Path $ollama)) {
 & $uv venv --managed-python --python 3.11 (Join-Path $rt 'ai-venv')
 if ($LASTEXITCODE) { throw 'AI environment creation failed' }
 $py = Join-Path $rt 'ai-venv/Scripts/python.exe'
-& $uv pip install --python $py 'pydantic-ai-slim[openai,mcp]==2.80.0' 'Pillow==11.3.0' 'psd-tools==1.27.0'
+& $uv pip install --python $py 'pydantic-ai-slim[openai,mcp]==2.80.0' 'Pillow==11.3.0' 'psd-tools==1.27.0' 'scikit-image==0.25.2'
 if ($LASTEXITCODE) { throw 'AI dependencies failed' }
 & $py (Join-Path $r 'auto_generate.py') --setup
 if ($LASTEXITCODE) { throw 'Local AI setup failed' }
