@@ -39,3 +39,6 @@ OS・ブラウザ自体のキャッシュなどはアプリによる完全な制
 
 ## VRoid連携の準備
 setup-vroid.cmd は既存の正規VRoid Studioの場所を確認し、上流VRoid Character MCPを engine/ に取得して、その prepare_lab.py と doctor.py を実行します。取得コミットを記録します。Node.js・Python環境もローカルに置きます。vroid-mcp.cmd は上流のstdioサーバー起動用です。画像からパラメータへの自動変換はまだ接続されていません。VRoid本体の実機検証は未実施です。
+
+## See-throughによるイラストのパーツ分解
+setup-seethrough.cmd を実行してから、画面の「イラストのパーツ分解（PSD）」を使用します。公式 inference_psd.py を無改変で呼び出します。CUDA 12.8のPyTorch 2.8を利用、group_offloadを有効にします。初回はモデル取得にインターネットが必要。output/ にPSD・中間出力・ログを保存します。GPU実機の検証は未実施。PSDはVRoidデータではありません。
