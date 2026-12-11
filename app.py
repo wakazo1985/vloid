@@ -97,7 +97,7 @@ def analyze(raw, mode="photo", persist=True):
         name = uuid.uuid4().hex + ".json"
         report["report_file"] = "output/" + name
         dest = ROOT / "output" / name
-        dest.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+        atomic_json(dest,report)
     logging.info("Analysis %s: face=%d pose=%d", report.get("report_file","in-memory"), len(face), len(pose))
     return report
 
@@ -121,9 +121,10 @@ def analyze_full(raw,mode,job):
     data.update(layers=summary["layers"],preview_files=[p.name for p in sheets],
                 report_file=(job/"evidence.json").relative_to(ROOT).as_posix(),
                 status=data["landmark_status"],job=job.relative_to(ROOT).as_posix())
-    (job/"evidence.json").write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf8")
+    atomic_json(job/"evidence.json",data)
     return data
 
+from job_diagnostics import atomic_json
 from ui_jobs import Jobs
 JOBS=Jobs(ROOT,GENERATE_LOCK,analyze_full)
 
@@ -231,6 +232,12 @@ def main():
             pass
         print("Model loading OK")
         return
+    from job_diagnostics import workspace_lease
+    with workspace_lease(ROOT):
+        JOBS.recover()
+        serve()
+
+def serve():
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(url, flush=True)
