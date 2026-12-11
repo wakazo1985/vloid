@@ -15,6 +15,7 @@ const server=createServer(async(req,res)=>{
  try {
   const p=new URL(req.url,'http://127.0.0.1').pathname;
   if(p==='/'){res.setHeader('Content-Type','text/html');res.end(html);return}
+  if(p==='/rig-check.mjs'||p==='/spring-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,p==='/rig-check.mjs'?'vrm-rig-check.mjs':'vrm-spring-check.mjs')));return}
   if(p==='/expression-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'vrm-expression-check.mjs')));return}
   if(p==='/avatar.vrm'){res.setHeader('Content-Type','application/octet-stream');res.end(data);return}
   const path=resolve(root,'.'+decodeURIComponent(p));
@@ -84,6 +85,10 @@ try {
    }finally{manager.resetValues();if(gaze){gaze.yaw=0;gaze.pitch=0;gaze.autoUpdate=oldAuto;}vrm.update(1/60);scene.remove(vrm.scene);renderer.dispose();}
   }catch(err){faceRender={status:'failed',error:String(err)};}
 
+  const {checkRig}=await import('/rig-check.mjs');
+  const {checkSprings}=await import('/spring-check.mjs');
+  const rig=checkRig(vrm,version);
+  const spring=await checkSprings(vrm,gltf,version);
   const arm=vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
   const raw=vrm.humanoid.getRawBoneNode('leftUpperArm');
   const base=arm.quaternion.clone(),rawBase=raw.quaternion.clone();
@@ -110,7 +115,7 @@ try {
   head.quaternion.copy(headBase);vrm.update(1/60);
   return {engine:'@pixiv/three-vrm',meshes,skinned,materials,morphs,missing,
     expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,face_render:faceRender,face_evidence:faceEvidence,
-    raw_arm_rotation:rawAngle,raw_arm_restored:restored,
+    rig,spring,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,
     spring_motion_observed:joints.length>0&&finite&&maxSpring>.001,
     passed:rawAngle>.01&&restored<.001&&facial.passed&&finite&&(joints.length===0||maxSpring>.001)};
