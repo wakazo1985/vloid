@@ -2,6 +2,7 @@
 import json,os,threading,subprocess,uuid,re,hashlib,logging,sys
 from pathlib import Path
 from job_diagnostics import atomic_json,event,utc,failure,append_log
+from owned_process import run_owned,Cancelled
 
 STAGES=[("04","画像解析"),("05","顔・体型"),("06","髪型"),("07","衣装・装飾"),("08","テクスチャ"),("09","組み立て"),("10","比較・修正"),("11","VROID・VRM出力"),("12","再読込・動作検証")]
 REPORTS={"05":"stage05-fit.json","06":"stage06-hair.json","07":"stage07-outfit.json","08":"stage08-textures.json","09":"stage09-assembly.json","10":"stage10-correction.json","11":"stage11-export.json","12":"stage12-validation.json"}
@@ -13,9 +14,9 @@ def read_progress(folder):
     return {"stage":p["stage"],"completed":p["completed"]}
 
 class Jobs:
-    def __init__(self,root,lock,analyze,decompose=None):
+    def __init__(self,root,lock,analyze,decompose=None,isolated=False):
         self.root=Path(root);self.lock=lock;self.analyze=analyze;self.decompose=decompose
-        self.guard=threading.Lock();self.jobs={};self.active=set()
+        self.guard=threading.Lock();self.jobs={};self.active=set();self.cancellations={};self.isolated=isolated
     def folder(self,ident):return self.root/"output"/ident
     def persist(self,state):
         atomic_json(self.folder(state["id"])/"job-state.json",state)
@@ -70,17 +71,19 @@ class Jobs:
             append_log(folder/"generation.log","受付完了・画像解析開始前")
             worker=self.root/"runtime/ai-venv/Scripts/python.exe"
             if kind=="generate" and not worker.is_file():raise RuntimeError("GUIでセットアップを実行してください")
-            with self.guard:self.active.add(ident)
+            with self.guard:
+                self.active.add(ident);self.cancellations[ident]=threading.Event()
             threading.Thread(target=self.run,args=(ident,folder,worker,raw,mode,version,kind),daemon=True).start()
             return ident
         except Exception as exc:
             if ident in self.jobs:
                 self.finish_failure(ident,exc)
             with self.guard:
-                self.lock.release();self.active.discard(ident)
+                self.lock.release();self.active.discard(ident);self.cancellations.pop(ident,None)
             raise
     def update(self,ident,**fields):
         with self.guard:
+            if fields.get("status")=="success" and ident in self.cancellations and self.cancellations[ident].is_set():raise Cancelled("処理を中断しました")
             state={**self.jobs[ident],**fields,"updated_at":utc()}
             self.persist(state)
             self.jobs[ident]=state
@@ -93,9 +96,9 @@ class Jobs:
             p=read_progress(folder);stage=p["stage"]
         except (OSError,ValueError,KeyError):
             p={"stage":stage,"completed":self.jobs[ident].get("completed",[])}
-        fields={**p,"status":"failed","error":detail["error"],"error_type":detail["error_type"],"ended_at":utc()}
+        fields={**p,"status":"interrupted" if isinstance(exc,Cancelled) else "failed","error":detail["error"],"error_type":detail["error_type"],"ended_at":utc()}
         problems=[]
-        for save in (lambda: self.record(ident,stage,"failed",**detail),lambda:append_log(folder/"generation.log",detail["traceback"])):
+        for save in (lambda: self.record(ident,stage,"interrupted" if isinstance(exc,Cancelled) else "failed",**detail),lambda:append_log(folder/"generation.log",detail["traceback"])):
             try:save()
             except Exception as log_exc:
                 problems.append(str(log_exc));logging.exception("Job %s diagnostic write failed",ident)
@@ -118,14 +121,37 @@ class Jobs:
             with p.open("rb") as stream:sha=hashlib.file_digest(stream,"sha256").hexdigest()
             if sha!=receipts[p.name]["sha256"] or p.stat().st_size!=receipts[p.name]["bytes"]:raise RuntimeError("出力ファイルの整合性が確認できません")
             if ext==".vrm" and runtime.get("sha256")!=sha:raise RuntimeError("VRM検証対象が一致しません")
+    def cancel(self,ident):
+        with self.guard:
+            if ident not in self.jobs:raise KeyError("Unknown job")
+            if ident not in self.cancellations or self.jobs[ident]["status"]!="running":raise ValueError("実行中のジョブではありません")
+            if not self.isolated:raise ValueError("この処理は安全な中断に対応していません")
+            self.cancellations[ident].set()
+        self.record(ident,self.jobs[ident]["stage"],"cancel_requested")
+    def run_process(self,ident,folder,args,timeout,cancel):
+        with (folder/"generation.log").open("ab") as log:
+            result=run_owned(args,cwd=self.root,stdout=log,timeout=timeout,cancel=cancel,
+                notify=lambda name,**fields:self.record(ident,self.jobs[ident]["stage"],name,**fields))
+            log.flush();os.fsync(log.fileno())
+        return result
     def run(self,ident,folder,worker,raw,mode,version,kind="generate"):
+        cancel=self.cancellations.get(ident,threading.Event())
         try:
             self.record(ident,"04","analysis_started")
             append_log(folder/"generation.log","画像解析開始")
-            if kind=="decompose":
+            if self.isolated:
+                upload=folder/"input-upload.bin"
+                try:
+                    upload.write_bytes(raw)
+                    p=self.run_process(ident,folder,[sys.executable,str(self.root/"analysis_task.py"),"--folder",str(folder),"--mode",mode,"--kind",kind],3600,cancel)
+                    if p.returncode:raise RuntimeError("画像解析の終了コード: "+str(p.returncode))
+                    evidence=json.loads((folder/"analysis-result.json").read_text(encoding="utf8"))
+                finally:upload.unlink(missing_ok=True)
+            elif kind=="decompose":
                 if self.decompose is None:raise RuntimeError("PSD分解処理が未設定です")
                 evidence=self.decompose(raw,mode,folder)
             else:evidence=self.analyze(raw,mode,folder)
+            if cancel.is_set():raise Cancelled("処理を中断しました")
             if kind!="generate":
                 atomic_json(folder/"analysis-result.json",evidence)
                 self.record(ident,"04","analysis_finished",kind=kind)
@@ -137,9 +163,7 @@ class Jobs:
             self.record(ident,"04","analysis_finished",face_count=len(evidence.get("face",[])),pose_count=len(evidence.get("pose",[])))
             self.update(ident,stage="05",completed=["04"])
             self.record(ident,"05","worker_started")
-            with (folder/"generation.log").open("ab") as log:
-                p=subprocess.run([str(worker),str(self.root/"auto_generate.py"),"--image",str(folder/"input.png"),"--out",str(folder),"--vrm-version",str(version)],cwd=self.root,stdout=log,stderr=subprocess.STDOUT,timeout=14400)
-                log.flush();os.fsync(log.fileno())
+            p=self.run_process(ident,folder,[str(worker),str(self.root/"auto_generate.py"),"--image",str(folder/"input.png"),"--out",str(folder),"--vrm-version",str(version)],14400,cancel)
             try:stage=read_progress(folder)["stage"]
             except (OSError,ValueError,KeyError):stage="05"
             self.record(ident,stage,"worker_exited",returncode=p.returncode)
@@ -162,6 +186,7 @@ class Jobs:
             if ident not in self.jobs:raise KeyError("Unknown job")
             state=dict(self.jobs[ident])
             if ident in self.active and state["status"] in TERMINAL:state["status"]="running"
+            state["cancellable"]=self.isolated and ident in self.cancellations and state["status"]=="running" and not self.cancellations[ident].is_set()
         folder=self.folder(ident)
         if state["status"]=="running":
             try:state.update(read_progress(folder))
