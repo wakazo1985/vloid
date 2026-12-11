@@ -6,7 +6,7 @@ from native_output import digest
 def verify_face_evidence(out,report):
     out=Path(out).resolve()
     facial=report["facial"];render=report.get("face_render",{})
-    expected={"neutral","neutral-restored",*facial["required"]}
+    expected={"neutral","neutral-repeat","neutral-restored",*facial["required"]}
     files=render.get("files",[])
     if render.get("status")!="captured" or len(files)!=len(expected) or {f.get("name") for f in files}!=expected:
         raise RuntimeError("Required front-face render evidence missing")
@@ -39,6 +39,16 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if r.get("facial",{}).get("passed") is not True or r["facial"].get("version")!=export_report["vrm_version_requested"]:
         raise RuntimeError("Required facial expressions or lookAt failed")
     verify_face_evidence(out,r)
+    from detail_diagnostics import run_capture
+    python=root/"runtime/venv/Scripts/python.exe"
+    landmark_report=out/"stage12-face-landmarks.json"
+    trial=run_capture(out,"face-landmarks",[str(python),str(root/"face_landmark_validation.py"),"--folder",str(out/"stage12-face-evidence"),"--model",str(root/"models/face_landmarker.task"),"--report",str(landmark_report)],cwd=root,env=env,timeout=300)
+    if trial.returncode:raise RuntimeError("Face landmark analysis failed; see face-landmarks log")
+    observed=json.loads(landmark_report.read_text(encoding="utf8"))
+    if observed.get("status") not in ("observed","not_confirmed","unmeasured"):raise RuntimeError("Invalid face landmark report")
+    for name,frame in observed["frames"].items():
+        if frame.get("sha256")!=digest(out/"stage12-face-evidence"/(name+".png")):raise RuntimeError("Face landmark evidence identity mismatch")
+    r["landmark_observation"]=observed["status"]
     if export_report["inspection"]["spring_bone"]["chains"]>0 and r.get("spring_motion_observed") is not True:
         raise RuntimeError("Exported springs did not move in external runtime")
     return r
