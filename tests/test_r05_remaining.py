@@ -7,7 +7,7 @@ from face_body_fit import list_scoped_domain
 from outfit_fit import fit_controls
 from appearance_fit import set_one
 from raster_review import refine_rasters,PARTS
-from review_fit import VIEWS
+from review_fit import VIEWS,capture
 from cold_validation import compare_rasters,layer_digest
 from process_identity import process_identity,assert_exited,native_identity
 from texture_fit import digest
@@ -36,7 +36,7 @@ class RemainingTests(unittest.TestCase):
                     return r
                 with self.assertRaises(RuntimeError):asyncio.run(list_scoped_domain(call,"hair","t","s","HairFront"))
     def test_scoped_and_unscoped_write(self):
-        for domain,scope,category in (("clothing",None,None),("accessories","a",None),("hair","s","HairFront")):
+        for domain,scope,category in (("clothing",None,None),("accessories","a",None),("hair","s","HairFront"),("colors",None,None)):
             for bad in (False,True):
                 with self.subTest(domain=domain,bad=bad):
                     val=[1,1,1] if domain=="hair" else .3
@@ -49,7 +49,7 @@ class RemainingTests(unittest.TestCase):
                             state["value"]=new
                             return {"model_token":"t","ok":True,"settled":not bad,"applied":args["changes"]}
                         raise AssertionError(name)
-                    if domain=="accessories":
+                    if domain in ("accessories","clothing"):
                         task=fit_controls(call,lambda *a:{"changes":[{"id":"p","value":new}],"note":""},"t",domain,lambda *a:None,scope)
                     else:
                         task=set_one(call,"t",{"domain":domain,"scope":scope,"category":category},{"id":"p","value":new})
@@ -67,6 +67,26 @@ class RemainingTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):compare_rasters(before,broken)
         broken=copy.deepcopy(after);broken["new-region"]["bindings"]=[]
         with self.assertRaises(RuntimeError):compare_rasters(before,broken)
+    def test_capture_baseline_mismatch(self):
+        with tempfile.TemporaryDirectory() as d:
+            async def call(name,args):
+                guard(name,args)
+                return {"model_token":"t","capture_id":"x","views":VIEWS,"size":640,"baseline_id":"other","baseline_same_model_token":False}
+            with self.assertRaisesRegex(RuntimeError,"baseline mismatch"):
+                asyncio.run(capture(call,"t",Path(d),Path(d),"trial","expected"))
+    def test_assembly_rejects_foreign_write_before_send(self):
+        with tempfile.TemporaryDirectory() as d:
+            calls=[]
+            async def call(name,args):
+                calls.append(name);b={"model_token":"t"}
+                if name=="get_status":return {**b,"mode":"copy","connected":True,"writes_blocked":False}
+                if name=="list_groups":return {**b,"membership_complete":True,"groups":[]}
+                raise AssertionError(name)
+            async def stage(bound):
+                return await bound("set_parameters",{"expected_model":"foreign","domain":"face","changes":[{"id":"p","value":.2}]})
+            with self.assertRaisesRegex(RuntimeError,"Foreign native model token"):
+                asyncio.run(assemble(call,{s[0]:stage for s in STAGES},Path(d)))
+            self.assertNotIn("set_parameters",calls)
     def test_os_process_identity(self):
         p=subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"])
         try:
