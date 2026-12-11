@@ -1,0 +1,19 @@
+name: R04 diagnostic interface
+on:
+  push:
+    paths: ['diagnostic_export.py','ui_jobs.py','app.py','index.html','tests/test_r04_export.py','.github/workflows/r04-diagnostics.yml']
+  workflow_dispatch:
+jobs:
+  export:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_r04_export.py' -v
+      - run: python -m unittest discover -s tests -p 'test_ui_jobs.py' -v
+      - run: python -m unittest discover -s tests -p 'test_r02_durable.py' -v
