@@ -2,6 +2,18 @@
 import json,time,uuid
 from detail_diagnostics import record,error
 from pathlib import Path
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def logged_session(toolset,log):
+    record(log,tool="session",status="session_starting")
+    try:
+        async with toolset:
+            record(log,tool="session",status="session_open")
+            yield toolset
+    except BaseException as exc:
+        record(log,tool="session",status="session_failed",**error(exc));raise
+    else:record(log,tool="session",status="session_closed")
 
 class CheckedSession:
     def __init__(self,call,tools,catalog,log):
