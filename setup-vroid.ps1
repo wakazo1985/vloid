@@ -24,9 +24,16 @@ $env:npm_config_userconfig = Join-Path $rt 'npm-config/user.npmrc'
 $env:npm_config_globalconfig = Join-Path $rt 'npm-config/global.npmrc'
 $up = Join-Path $r 'engine/VRoid-Character-MCP'
 $lab = Join-Path $r 'engine/vroid-lab'
+# Pinned to the exact revision that passed roadmap 02 upstream checks.
+$sha = 'a7fe1d0945b4691727cfabd7c0915dbaac64025f'
+if (Test-Path $up) {
+    $record = Join-Path $up 'VLOID_UPSTREAM_COMMIT.txt'
+    if (!(Test-Path $record)) { throw 'Existing upstream version unknown. Use a new VLOID folder; existing files have not been changed.' }
+    if ((Get-Content -LiteralPath $record -Raw).Trim() -ne $sha) {
+        throw 'Existing upstream revision differs from validated revision. Use a new VLOID folder; existing files have not been changed.'
+    }
+}
 if (!(Test-Path $up)) {
-    $sha = (Invoke-RestMethod -Uri 'https://api.github.com/repos/froz3ncore/VRoid-Character-MCP/commits/main').sha
-    if ($sha -notmatch '^[0-9a-f]{40}$') { throw 'Cannot resolve upstream commit' }
     $zip = Join-Path $rt "temp/vroid-$sha.zip"
     Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/froz3ncore/VRoid-Character-MCP/archive/$sha.zip" -OutFile $zip
     Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $r 'engine') -Force
