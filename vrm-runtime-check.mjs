@@ -19,13 +19,15 @@ const server=createServer(async(req,res)=>{
   const path=resolve(root,'.'+decodeURIComponent(p));
   if(!path.startsWith(resolve(root,'node_modules')+sep)||!['.js','.mjs'].includes(extname(path)))throw Error('outside allowed module paths');
   res.setHeader('Content-Type','text/javascript');res.end(await readFile(path));
- } catch {res.statusCode=404;res.end()}
+ } catch (err) {console.error('Local VRM module request failed:',req.url,err.stack||String(err));res.statusCode=404;res.end()}
 });
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok)});
 let browser;
 try {
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage();
+ page.on('pageerror',err=>console.error('Browser error:',err.stack||String(err)));
+ page.on('requestfailed',req=>console.error('Request failed:',req.url(),req.failure()?.errorText));
  const origin='http://127.0.0.1:'+server.address().port;
  await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
  await page.goto(origin);
