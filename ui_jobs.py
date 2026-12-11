@@ -163,7 +163,16 @@ class Jobs:
             self.record(ident,"04","analysis_finished",face_count=len(evidence.get("face",[])),pose_count=len(evidence.get("pose",[])))
             self.update(ident,stage="05",completed=["04"])
             self.record(ident,"05","worker_started")
-            p=self.run_process(ident,folder,[str(worker),str(self.root/"auto_generate.py"),"--image",str(folder/"input.png"),"--out",str(folder),"--vrm-version",str(version)],14400,cancel)
+            from detail_diagnostics import native_runs,collect_native
+            lab=self.root/"engine/vroid-lab";prior=native_runs(lab)
+            try:
+                p=self.run_process(ident,folder,[str(worker),str(self.root/"auto_generate.py"),"--image",str(folder/"input.png"),"--out",str(folder),"--vrm-version",str(version)],14400,cancel)
+            finally:
+                # Forced stop bypasses the native worker's own finally block.
+                if not (folder/"native-log-manifest.json").is_file():
+                    try:collect_native(lab,folder,prior)
+                    except Exception as log_exc:
+                        self.record(ident,self.jobs[ident]["stage"],"native_log_collection_failed",**failure(log_exc))
             try:stage=read_progress(folder)["stage"]
             except (OSError,ValueError,KeyError):stage="05"
             self.record(ident,stage,"worker_exited",returncode=p.returncode)
