@@ -62,3 +62,8 @@ jobs:
         run: |
           & ./runtime/venv/Scripts/python.exe -m unittest discover -s tests -p 'test_stage04.py' -v
           exit $LASTEXITCODE
+      - name: Stage 14 public multi-reference analysis (not native generation)
+        shell: powershell
+        run: |
+          & ./runtime/venv/Scripts/python.exe -m unittest discover -s tests -p 'test_multi_reference14.py' -v
+          exit $LASTEXITCODE
