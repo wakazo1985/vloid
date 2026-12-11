@@ -161,8 +161,12 @@ async def generate(image, out, host):
             lambda path,allow:inspect_vrm(path,UP,out,env,allow))
         if export_report["status"]!="native_pair_verified":
             raise RuntimeError("Native output incomplete")
+        from native_validation import verify_reopen
+        validation=await verify_reopen(toolset.direct_call_tool,out,LAB,export_report)
+        if validation["status"]!="native_reopen_and_reedit_verified":
+            raise RuntimeError("Native reopen validation incomplete")
     print(json.dumps({"status":"draft_exported","directory":out.relative_to(ROOT).as_posix(),
-                      "warning":"Native archive and VRM structural checks passed; visual fidelity and cold reopen not verified."}))
+                      "warning":"Native archive, VRM structural and same-process reopen/reedit checks passed; visual fidelity, dynamic physics and cold reopen not verified."}))
 
 def main():
     p=argparse.ArgumentParser()
