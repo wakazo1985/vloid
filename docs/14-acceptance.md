@@ -18,3 +18,9 @@
 - checked_mcp.py を追加し、全ネイティブ生成・cold reopenのMCP呼び出しに適用。固定カタログの必須・未知引数と、接続先の実際のJSON Schemaを既存jsonschemaライブラリで検査。送信前拒否、送信、応答、失敗を引数名のみのJSONLに記録。GUIから取得可能。
 - run 48779534654 は全体成功。新規検査3件と既存受付・画像解析の再試験合格。実際のSDKスタンドアロン試験 tests/test_live_mcp14.py は run 48779648968 で実行登録。ネイティブVRoidの動的分岐17箇所を実行済みとするものではない。
 - 依然としてWindows/RTX実機へのアクセスがないため、工程14の本来の複数画像フル生成は未実行。ここでの合格は契約・画像解析等の部分試験のみ。
+
+## MCP実通信追試・実機試験用パッケージ
+- 初回実通信 run 48779648968 はテストサーバーのFastMCPサーバー依存不足（packaging未導入）で接続前に停止。run 48780017264 は全ジョブ成功。
+- 上流requirements.txtのMCP 1.30.0とmcp.server.fastmcp.FastMCPを確認し、実通信試験も独立した1.30.0サーバー環境と製品側Pydantic AI 2.80.0クライアントに分離。run 48780189903 のlive-mcpジョブの確認時点: failure。試験サーバーでの通信でありVRoidネイティブ操作ではない。
+- 実機試験用ZIP: Windows GUI package run 48779534388、artifact 16518819508、66,495,863 bytes、SHA-256 fcea41b5eea22ec272482d307aa42eb6128b668ddf4f24895feef14ceb92d85e。アプリ本体はchecked_mcpとジョブのJSONL取得を含む。後続の修正はCI試験環境のみ。
+- 現時点の作業環境から利用者のWindows PCを起動・操作できない。工程14の実機合否は未確定。実機試験用ZIPを展開し、VLOID.exeのセットアップ後、総合検証ボタンで写真・イラスト各2枚以上を選択。output/roadmap14-*/results.json と失敗したavatar-*のgeneration.log、MCP JSONLが診断対象。
