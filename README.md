@@ -42,3 +42,6 @@ setup-vroid.cmd は既存の正規VRoid Studioの場所を確認し、上流VRoi
 
 ## See-throughによるイラストのパーツ分解
 setup-seethrough.cmd を実行してから、画面の「イラストのパーツ分解（PSD）」を使用します。公式 inference_psd.py を無改変で呼び出します。CUDA 12.8のPyTorch 2.8を利用、group_offloadを有効にします。初回はモデル取得にインターネットが必要。output/ にPSD・中間出力・ログを保存します。GPU実機の検証は未実施。PSDはVRoidデータではありません。
+
+## ネイティブ保存テスト
+setup-vroid.cmd 後、check-vroid-export.cmd を実行します。上流 client_repl.py のバッチ機能で顔・身体パラメータ取得、3方向撮影、save_as、export_vrm を呼び出し、上流 vrm_inspect.py で出力を検査します。成功時は output/native-check-*/ に VROID・VRMをコピーします。元画像に合わせる処理ではありません。実機未検証です。
