@@ -1,67 +1,34 @@
 <!doctype html>
-<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VLOID 開発版</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VLOID</title>
 <style>
-*{box-sizing:border-box}body{background:#11151b;color:#edf1f5;font:16px system-ui;margin:0}main{max-width:1050px;margin:auto;padding:32px}h1{margin:0}small{color:#aab3bd}section{background:#1c232d;border:1px solid #343e49;border-radius:10px;padding:20px;margin-top:20px}button{background:#d7e8f8;color:#152433;border:0;border-radius:6px;padding:12px 22px;font-weight:bold;cursor:pointer}button:disabled{opacity:.5}canvas{max-width:100%;max-height:65vh;object-fit:contain}#drop{border:2px dashed #60748b;padding:25px;text-align:center;border-radius:8px}pre{white-space:pre-wrap;word-break:break-word}label{display:block;margin:12px 0}
-</style><main><h1>VLOID</h1><small>0.4.0 / 画像解析強化・自動生成実験版 — 実機未検証</small>
-<section><div id="drop">画像をドラッグ＆ドロップ、または選択<label><input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label></div>
-<p><label>画像の種類 <select id="mode"><option value="photo">人物写真（MediaPipe）</option><option value="anime">イラスト（Anime Face Detector）</option></select></label><button id="run" disabled>画像を解析（顔・身体・パーツ）</button> <button id="split" disabled>イラストのパーツ分解（PSD）</button> <button id="generate" disabled>VRoid自動生成（実験版）</button> <span id="status" role="status">画像を選択してください</span></p>
-<canvas id="canvas"></canvas><pre id="report"></pre></section>
-<section><small>イラスト解析にはGUIセットアップでイラスト解析を選択してください。写真はMediaPipeの可視領域、イラストはSee-throughの推定レイヤーを保存します。結果は output/ に保存されます。</small></section>
+:root{color-scheme:dark;--bg:#13171d;--panel:#1d232c;--line:#343d49;--ink:#edf2f7;--muted:#a7b2bf;--accent:#a9d1ff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,"Yu Gothic UI",sans-serif}main{max-width:1280px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:14px}h1{font-size:26px;letter-spacing:.08em;margin:0}h2{font-size:15px;margin:0 0 14px}small,.muted{color:var(--muted)}.layout{display:grid;grid-template-columns:minmax(270px,1fr) minmax(320px,1.4fr);gap:16px;margin:16px 0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}.preview{min-height:250px;display:grid;place-items:center;background:#11151a;border:1px dashed #536275;border-radius:8px;padding:14px}canvas{display:block;max-width:100%;max-height:430px;object-fit:contain}canvas[hidden], [hidden]{display:none!important}label{display:block;margin:12px 0 4px}select,input,button{font:inherit}select{width:100%;padding:9px;background:#141a22;border:1px solid var(--line);border-radius:6px;color:var(--ink)}button{border:1px solid #596b81;background:#293849;color:var(--ink);padding:9px 13px;border-radius:6px;cursor:pointer}button.primary{background:var(--accent);color:#142438;border-color:var(--accent);font-weight:700;width:100%;margin-top:16px}button:disabled,input:disabled,select:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.stages{display:grid;gap:6px;margin:12px 0}.step{display:flex;align-items:center;gap:10px;padding:8px 10px;background:#161c24;border:1px solid var(--line);border-radius:6px}.num{font-variant-numeric:tabular-nums;color:var(--muted)}.step strong{flex:1;font-weight:500}.step[data-state="active"]{border-color:var(--accent)}.step[data-state="done"] .state{color:#9bd4b7}.step[data-state="failed"] .state{color:#ffb5b5}progress{width:100%;height:8px;accent-color:var(--accent)}#status{font-weight:600;overflow-wrap:anywhere}.files{display:grid;gap:7px}.file{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0}.file span{flex:1;overflow-wrap:anywhere}pre{background:#141a21;padding:12px;border-radius:6px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}.gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.gallery img{width:100%;aspect-ratio:1;object-fit:contain;background:#10141a}.gallery figure{margin:0}.gallery figcaption{font-size:12px;color:var(--muted);overflow-wrap:anywhere}@media(max-width:760px){.layout{grid-template-columns:1fr}main{padding:12px}.gallery{grid-template-columns:repeat(2,1fr)}}
+</style></head><body><main>
+<header><h1>VLOID</h1><small>ローカル制作 / 開発版</small></header>
+<div class="layout"><section class="panel"><h2>01 入力画像</h2><div class="preview" id="drop"><div id="placeholder">人物画像をドラッグ＆ドロップ<br><small>PNG / JPEG / WebP · 最大20 MiB</small></div><canvas id="canvas" hidden></canvas></div><label for="file">画像ファイル</label><input type="file" id="file" accept="image/png,image/jpeg,image/webp"><label for="mode">画像の種類</label><select id="mode"><option value="photo">人物写真</option><option value="anime">イラスト</option></select><label for="version">VRM出力形式</label><select id="version"><option value="1">VRM 1.0</option><option value="0">VRM 0.x</option></select><button id="generate" class="primary" disabled>VROID・VRMを自動生成</button><div class="actions"><button id="run" disabled>画像解析のみ</button><button id="split" disabled>PSD分解のみ</button></div><small>イラストは専用解析モデルのセットアップが必要です。見えない部分は推定になります。</small></section>
+<section class="panel"><h2>02 生成状況</h2><div id="status" role="status" aria-live="polite">画像を選択してください</div><progress id="progress" max="9" value="0"></progress><div class="stages" id="stages"></div><small>進捗は実際の工程の終了件数です。残り時間の推定ではありません。</small><pre id="report" hidden></pre></section></div>
+<section class="panel"><h2>03 生成結果・検証</h2><p class="muted" id="result">生成完了後、検証結果と出力ファイルが表示されます。</p><div class="gallery" id="gallery"></div><div class="files" id="outputs"></div><details><summary>診断ログ・その他の証跡</summary><div class="files" id="evidence"></div></details></section>
 </main><script>
-const $=id=>document.getElementById(id), canvas=$('canvas'), ctx=canvas.getContext('2d');
-let selected=null, preview=null;
-async function select(file){
-  if(!file)return;
-  selected=null; $('run').disabled=true; $('split').disabled=true;$('generate').disabled=true; $('report').textContent='';
-  if(file.size>20*1024*1024){$('status').textContent='20 MiBを超えています';return}
-  try{const bitmap=await createImageBitmap(file); if(preview)preview.close();preview=bitmap;
-    const scale=Math.min(1,2048/Math.max(bitmap.width,bitmap.height));
-    canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
-    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    selected=file;$('run').disabled=false;$('split').disabled=false;$('generate').disabled=false;$('status').textContent='解析可能';
-  }catch(e){$('status').textContent='画像を開けません: '+e.message}
+const $=id=>document.getElementById(id), canvas=$('canvas'),ctx=canvas.getContext('2d');
+const stages=[['04','画像解析'],['05','顔・体型'],['06','髪型'],['07','衣装・装飾'],['08','テクスチャ'],['09','組み立て'],['10','比較・修正'],['11','VROID・VRM出力'],['12','再読込・動作検証']];
+const headers={'X-Vloid-Token':'__TOKEN__'};let selected=null,preview=null,busy=false,job=null;let urls=[];
+for(const [id,name] of stages){const el=document.createElement('div');el.className='step';el.id='stage-'+id;for(const [tag,cls,t] of [['span','num',id],['strong','',name],['span','state','待機']]){const s=document.createElement(tag);s.className=cls;s.textContent=t;el.append(s)}$('stages').append(el)}
+function buttons(){for(const id of ['file','mode','version'])$(id).disabled=busy;for(const id of ['run','split','generate'])$(id).disabled=busy||!selected}
+function clearResults(){for(const u of urls)URL.revokeObjectURL(u);urls=[];for(const id of ['gallery','outputs','evidence'])$(id).replaceChildren();$('report').hidden=true;$('result').textContent='生成結果はまだありません。';drawProgress({completed:[]})}
+function drawProgress(s){$('progress').value=s.completed.length;for(const [id] of stages){const el=$('stage-'+id);const done=s.completed.includes(id),active=s.stage===id&&!done;el.dataset.state=done?'done':active?(s.status==='failed'?'failed':'active'):'waiting';el.lastChild.textContent=done?'完了':active?(s.status==='failed'?'停止':'処理中'):'待機'}}
+async function select(file){if(!file||busy)return;selected=null;buttons();clearResults();if(file.size>20*1024*1024){$('status').textContent='20 MiBを超えています';return}
+try{const bitmap=await createImageBitmap(file);if(preview)preview.close();preview=bitmap;const scale=Math.min(1,2048/Math.max(bitmap.width,bitmap.height));canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);canvas.hidden=false;$('placeholder').hidden=true;selected=file;$('status').textContent=file.name;buttons()}catch(e){$('status').textContent='画像を開けません: '+e.message}}
+$('file').onchange=e=>select(e.target.files[0]);$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();select(e.dataTransfer.files[0])};
+async function request(path,options={}){const res=await fetch(path,{...options,headers:{...headers,...options.headers}});if(!res.ok){let message='HTTP '+res.status;try{message=(await res.json()).error||message}catch{}throw Error(message)}return res}
+async function post(path){return (await request(path,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Vloid-Mode':$('mode').value,'X-Vloid-VRM-Version':$('version').value},body:selected})).json()}
+async function blob(id,name){return (await request('/jobs/'+id+'/'+encodeURIComponent(name))).blob()}
+async function download(id,name){try{const b=await blob(id,name),url=URL.createObjectURL(b);urls.push(url);const a=document.createElement('a');a.href=url;a.download=name;a.click()}catch(e){$('status').textContent='取得失敗: '+e.message}}
+function fileRow(parent,id,f){const row=document.createElement('div');row.className='file';const label=document.createElement('span');label.textContent=f.name+' · '+(f.bytes/1024/1024).toFixed(2)+' MiB';const b=document.createElement('button');b.textContent='保存';b.onclick=()=>download(id,f.name);row.append(label,b);parent.append(row)}
+async function results(s){for(const id of ['outputs','evidence','gallery'])$(id).replaceChildren();$('result').textContent=s.status==='success'?'構造・再読込・ランタイム検証を終了しました。元画像との完全一致や衝突のない動作は保証しません。':'生成は停止しました。診断証跡を確認してください。';for(const f of s.files){fileRow($(/\.(vroid|vrm)$/.test(f.name)?'outputs':'evidence'),s.id,f)}
+for(const f of s.files.filter(f=>/^review-final-export-(front|full_front|full_side|full_back)\.png$/.test(f.name))){try{const b=await blob(s.id,f.name),url=URL.createObjectURL(b);urls.push(url);const figure=document.createElement('figure'),img=document.createElement('img'),caption=document.createElement('figcaption');img.src=url;img.alt=f.name;caption.textContent=f.name.replace('review-final-export-','');figure.append(img,caption);$('gallery').append(figure)}catch{}}
 }
-$('file').onchange=e=>select(e.target.files[0]);
-$('drop').ondragover=e=>e.preventDefault();
-$('drop').ondrop=e=>{e.preventDefault();if(!$('file').disabled)select(e.dataTransfer.files[0])};
-$('run').onclick=async()=>{
-  if(!selected)return;
-  $('run').disabled=true;$('split').disabled=true;$('generate').disabled=true;$('file').disabled=true;$('status').textContent=$('mode').value==='anime'?'顔・身体・See-throughパーツ解析中':'顔・身体・写真の領域解析中';
-  try{
-    const res=await fetch('/analyze',{method:'POST',headers:{'X-Vloid-Token':'__TOKEN__','X-Vloid-Mode':$('mode').value,'Content-Type':'application/octet-stream'},body:selected});
-    const data=await res.json();if(!res.ok)throw Error(data.error);
-    ctx.drawImage(preview,0,0,canvas.width,canvas.height);
-    for(const [items,color,r] of [[data.face,'#5ef3df',1.8],[data.pose,'#ffb64f',4]]){
-      ctx.fillStyle=color; for(const p of items){if(p.visibility!==undefined&&p.visibility<0.5)continue;ctx.beginPath();ctx.arc(p.x*canvas.width,p.y*canvas.height,r,0,2*Math.PI);ctx.fill()}
-    }
-    $('status').textContent=data.status==='no_detection'?'検出できませんでした':'解析終了（3D生成なし）';
-    $('report').textContent='顔: '+data.face.length+' 点 ('+data.face_engine+') / 身体: '+data.pose.length+' 点\nパーツ: '+(data.layers||[]).map(p=>p.name).join('、')+'\n保存: '+data.report_file+'\n'+data.warnings.join('\n')+(data.photo_parts?'\n'+data.photo_parts.limitations:'\nイラストの分解結果はAIの推定です。');
-  }catch(e){$('status').textContent='エラー: '+e.message}
-  finally{$('run').disabled=false;$('split').disabled=false;$('generate').disabled=false;$('file').disabled=false}
-};
-$('split').onclick=async()=>{
-  if(!selected)return;
-  $('run').disabled=true;$('split').disabled=true;$('generate').disabled=true;$('file').disabled=true;
-  $('status').textContent='See-throughで分解中';
-  try{
-    const res=await fetch('/decompose',{method:'POST',headers:{'X-Vloid-Token':'__TOKEN__','Content-Type':'application/octet-stream'},body:selected});
-    const data=await res.json();if(!res.ok)throw Error(data.error);
-    $('status').textContent='PSD出力完了（3D生成なし）';
-    $('report').textContent=data.files.join('\n');
-  }catch(e){$('status').textContent='エラー: '+e.message}
-  finally{$('run').disabled=false;$('split').disabled=false;$('generate').disabled=false;$('file').disabled=false}
-};
-$('generate').onclick=async()=>{
-  if(!selected)return;
-  $('run').disabled=true;$('split').disabled=true;$('generate').disabled=true;$('file').disabled=true;
-  $('status').textContent='ローカルAIとVRoidで生成中（実験版）';
-  try{
-    const res=await fetch('/generate',{method:'POST',headers:{'X-Vloid-Token':'__TOKEN__','X-Vloid-Mode':$('mode').value,'Content-Type':'application/octet-stream'},body:selected});
-    const data=await res.json();if(!res.ok)throw Error(data.error);
-    $('status').textContent='VROID・VRM試作出力（品質未検証）';
-    $('report').textContent=data.files.join('\n')+'\n'+data.warning;
-  }catch(e){$('status').textContent='エラー: '+e.message}
-  finally{$('run').disabled=false;$('split').disabled=false;$('generate').disabled=false;$('file').disabled=false}
-};
-</script></html>
+async function poll(id){for(;;){const s=await (await request('/jobs/'+id)).json();drawProgress(s);$('status').textContent=s.status==='running'?'処理中: '+(stages.find(x=>x[0]===s.stage)||[])[1]:s.status==='success'?'生成・検証終了':'停止: '+s.error;if(s.status!=='running'){await results(s);return}await new Promise(r=>setTimeout(r,1500))}}
+$('generate').onclick=async()=>{if(!selected||busy)return;busy=true;buttons();clearResults();$('status').textContent='画像を送信中';try{const data=await post('/generate');job=data.id;sessionStorage.setItem('vloid-job',job);await poll(job)}catch(e){$('status').textContent='エラー: '+e.message}finally{busy=false;buttons()}};
+async function analysis(path){if(!selected||busy)return;busy=true;buttons();clearResults();$('status').textContent='解析中';try{const data=await post(path);$('report').hidden=false;if(path==='/analyze'){ctx.drawImage(preview,0,0,canvas.width,canvas.height);for(const [items,color,r] of [[data.face,'#5ef3df',2],[data.pose,'#ffb64f',3]]){ctx.fillStyle=color;for(const p of items||[]){if(p.visibility!==undefined&&p.visibility<.5)continue;ctx.beginPath();ctx.arc(p.x*canvas.width,p.y*canvas.height,r,0,2*Math.PI);ctx.fill()}}$('report').textContent='顔: '+data.face.length+' 点 / 身体: '+data.pose.length+' 点\n'+(data.layers||[]).map(p=>p.name).join('、')+'\n'+data.report_file+'\n'+(data.warnings||[]).join('\n')}else $('report').textContent=(data.files||[]).join('\n');$('status').textContent='解析終了（3D生成なし）'}catch(e){$('status').textContent='エラー: '+e.message}finally{busy=false;buttons()}}
+$('run').onclick=()=>analysis('/analyze');$('split').onclick=()=>analysis('/decompose');buttons();
+const previous=sessionStorage.getItem('vloid-job');if(previous){busy=true;buttons();poll(previous).catch(()=>sessionStorage.removeItem('vloid-job')).finally(()=>{busy=false;buttons()})}
+</script></body></html>
