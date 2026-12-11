@@ -73,7 +73,8 @@ def validate_plan(plan,rows,domain):
     return out
 
 def save_json(path,data):
-    Path(path).write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf8")
+    from job_diagnostics import atomic_json
+    atomic_json(path,data)
 
 def payload(result):
     if isinstance(result,str):
