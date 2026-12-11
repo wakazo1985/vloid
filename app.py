@@ -56,7 +56,7 @@ def anime_face(image):
         raise RuntimeError("Anime inference failed; see logs/app.log")
     return json.loads(out.stdout.decode("utf-8").splitlines()[-1])
 
-def analyze(raw, mode="photo"):
+def analyze(raw, mode="photo", persist=True):
     if mode not in ("photo","anime"):
         raise ValueError("Invalid mode")
     import numpy as np
@@ -93,10 +93,11 @@ def analyze(raw, mode="photo"):
                      "Depth is estimated by the model, not measured.",
                      "No VROID or VRM file has been generated."],
     }
-    name = uuid.uuid4().hex + ".json"
-    report["report_file"] = "output/" + name
-    dest = ROOT / "output" / name
-    dest.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+    if persist:
+        name = uuid.uuid4().hex + ".json"
+        report["report_file"] = "output/" + name
+        dest = ROOT / "output" / name
+        dest.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     logging.info("Analysis %s: face=%d pose=%d", name, len(face), len(pose))
     return report
 
