@@ -5,7 +5,7 @@ from checked_mcp import CheckedSession
 
 SERVER="""from mcp.server.fastmcp import FastMCP
 mcp=FastMCP('fixture')
-@mcp.tool
+@mcp.tool()
 def echo(value: int) -> dict:
     return {'value':value}
 if __name__=='__main__':mcp.run()
