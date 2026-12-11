@@ -113,9 +113,9 @@ async def extend_textures(call,propose,out,lab,evidence):
         record("overlay_verified",{"region_id":rid,"layer_id":lid,"sha256":exported["sha256"]})
     def preview_file(r):
         name=r.get("filename")
-        if not isinstance(name,str) or Path(name).name!=name or not name.endswith(".png"):raise RuntimeError("Invalid preview filename")
+        if not isinstance(name,str) or "/" in name or chr(92) in name or Path(name).name!=name or not name.endswith(".png"):raise RuntimeError("Invalid preview filename")
         p=lab/"saves"/name
-        if not p.is_file() or p.is_symlink() or digest(p)!=r.get("png_sha256"):raise RuntimeError("Preview hash mismatch")
+        if not p.is_file() or p.is_symlink() or not p.resolve().is_relative_to(lab/"saves") or digest(p)!=r.get("png_sha256"):raise RuntimeError("Preview hash mismatch")
         return p
     try:
         s=payload(await call("get_status",{}));token=s.get("model_token")
@@ -174,7 +174,10 @@ async def extend_textures(call,propose,out,lab,evidence):
                     if surface.get("model_token")!=token or surface.get("current_group_type")!=region["native_type"]:raise RuntimeError("Surface mismatch")
                     mask=uv_mask(surface,img["image"],base.size);mask.save(out/f"uv-coverage-{index}.png")
                     garment={k:v for k,v in src.items() if k!="reference" and (v["source"]!="visible_photo_mask" or v["label"]=="clothes")}
-                    q=await asyncio.to_thread(propose,"overlay",{"part":part,"sources":[{"id":k,"label":v["label"]} for k,v in garment.items()],"uv_mask_file":"measured"},out/f"uv-coverage-{index}.png")
+                    # Show the actual reference beside the native texture and coverage mask.
+                    sheet=out/f"uv-overlay-review-{index}.png"
+                    make_sheet(read_rgba(out/"reference.png"),base,mask.convert("RGBA"),sheet)
+                    q=await asyncio.to_thread(propose,"overlay",{"part":part,"sources":[{"id":k,"label":v["label"]} for k,v in garment.items()],"uv_mask_file":"measured"},sheet)
                     if not isinstance(q,dict) or set(q)!={"source","source_box","uv_box","note"} or not isinstance(q["source"],str) or not isinstance(q["note"],str):raise ValueError("Invalid overlay plan")
                     if q["source"]:
                         if q["source"] not in garment:raise ValueError("Unknown garment source")
