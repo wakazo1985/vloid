@@ -82,7 +82,7 @@ def _run(photos,illustrations,versions=(1,)):
         from job_diagnostics import atomic_json
         atomic_json(suite/"results.json",report)
     save()
-    jobs=Jobs(ROOT,app.GENERATE_LOCK,app.analyze_full)
+    jobs=Jobs(ROOT,app.GENERATE_LOCK,app.analyze_full,app.decompose_only,isolated=True)
     for case in selected:
         for version in versions:
             entry={k:v for k,v in case.items() if k!="raw"};entry.update(version=version,status="running")
