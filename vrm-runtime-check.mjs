@@ -1,8 +1,8 @@
 // VLOID stage 12 — isolated actual pixiv three-vrm loader, pose, expression, spring update.
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
-import { readFile,writeFile,stat } from 'node:fs/promises';
-import { resolve,dirname,extname,sep } from 'node:path';
+import { readFile,writeFile,stat,mkdir } from 'node:fs/promises';
+import { resolve,dirname,extname,sep,basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 const root=dirname(fileURLToPath(import.meta.url));
@@ -52,6 +52,38 @@ try {
   const version=gltf.parser.json.extensions?.VRMC_vrm?1:0;
   const facial=checkExpressions(vrm,objects,version);
   const expressionTrials=facial.trials;
+  const faceEvidence=[];
+  let faceRender={status:'unmeasured'};
+  try{
+   const manager=vrm.expressionManager,gaze=vrm.lookAt,oldAuto=gaze?.autoUpdate;
+   const scene=new THREE.Scene();scene.add(vrm.scene);scene.add(new THREE.AmbientLight(0xffffff,1.5));
+   const light=new THREE.DirectionalLight(0xffffff,2);scene.add(light);
+   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});
+   renderer.setSize(512,512,false);renderer.setClearColor(0x808080,1);
+   renderer.outputColorSpace=THREE.SRGBColorSpace;
+   try{
+    const neutral=()=>{manager.resetValues();if(gaze){gaze.autoUpdate=false;gaze.yaw=0;gaze.pitch=0;}vrm.update(1/60);scene.updateMatrixWorld(true);};
+    neutral();const head=vrm.humanoid.getRawBoneNode('head');
+    const left=vrm.humanoid.getRawBoneNode('leftEye'),right=vrm.humanoid.getRawBoneNode('rightEye');
+    const box=new THREE.Box3().setFromObject(vrm.scene),height=box.max.y-box.min.y;
+    if(!head||!Number.isFinite(height)||height<=0)throw Error('Invalid head or model bounds');
+    const center=head.getWorldPosition(new THREE.Vector3());
+    let eyeSeparation=null;
+    if(left&&right){const a=left.getWorldPosition(new THREE.Vector3()),b=right.getWorldPosition(new THREE.Vector3());eyeSeparation=a.distanceTo(b);center.copy(a).add(b).multiplyScalar(.5);center.y-=eyeSeparation*.3;}
+    else center.y+=height*.035;
+    const span=Math.max(height*.24,(eyeSeparation||0)*7);
+    const front=new THREE.Vector3(0,0,version===1?1:-1);
+    const camera=new THREE.OrthographicCamera(-span/2,span/2,span/2,-span/2,.001,height*10);
+    camera.position.copy(center).addScaledVector(front,height*2);camera.lookAt(center);
+    light.position.copy(camera.position);light.target.position.copy(center);scene.add(light.target);
+    const capture=name=>{renderer.render(scene,camera);const png=renderer.domElement.toDataURL('image/png');faceEvidence.push({name,png});};
+    capture('neutral');
+    for(const name of facial.required){if(!manager.getExpression(name))continue;neutral();manager.setValue(name,1);vrm.update(1/60);capture(name);}
+    neutral();capture('neutral-restored');
+    faceRender={status:'captured',size:512,view:'front',span,eye_separation:eyeSeparation,scope:'Visual evidence only; requires anatomical review'};
+   }finally{manager.resetValues();if(gaze){gaze.yaw=0;gaze.pitch=0;gaze.autoUpdate=oldAuto;}vrm.update(1/60);scene.remove(vrm.scene);renderer.dispose();}
+  }catch(err){faceRender={status:'failed',error:String(err)};}
+
   const arm=vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
   const raw=vrm.humanoid.getRawBoneNode('leftUpperArm');
   const base=arm.quaternion.clone(),rawBase=raw.quaternion.clone();
@@ -77,12 +109,24 @@ try {
   }
   head.quaternion.copy(headBase);vrm.update(1/60);
   return {engine:'@pixiv/three-vrm',meshes,skinned,materials,morphs,missing,
-    expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,
+    expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,face_render:faceRender,face_evidence:faceEvidence,
     raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,
     spring_motion_observed:joints.length>0&&finite&&maxSpring>.001,
     passed:rawAngle>.01&&restored<.001&&facial.passed&&finite&&(joints.length===0||maxSpring>.001)};
  });
+ const frames=report.face_evidence||[];delete report.face_evidence;
+ const directory=resolve(dirname(reportPath),'stage12-face-evidence');
+ if(frames.length){
+  await mkdir(directory,{recursive:true});
+  report.face_render.files=[];
+  for(const frame of frames){
+   if(!/^[a-zA-Z0-9_-]+$/.test(frame.name)||!frame.png.startsWith('data:image/png;base64,'))throw Error('Invalid face evidence');
+   const bytes=Buffer.from(frame.png.slice('data:image/png;base64,'.length),'base64');
+   const name=frame.name+'.png';await writeFile(resolve(directory,name),bytes,{flag:'wx'});
+   report.face_render.files.push({name:frame.name,path:'stage12-face-evidence/'+name,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')});
+  }
+ }
  report.sha256=sha256;
  report.scope='CPU scene update; actual loader, morph and spring joints, not visual rendering or collision certification';
  await writeFile(reportPath,JSON.stringify(report,null,2));
