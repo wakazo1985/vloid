@@ -41,7 +41,12 @@ class Jobs:
                 if sha!=receipts[p.name]["sha256"] or p.stat().st_size!=receipts[p.name]["bytes"]:raise RuntimeError("出力ファイルの整合性が確認できません")
                 if ext==".vrm" and runtime.get("sha256")!=sha:raise RuntimeError("VRM検証対象が一致しません")
             self.update(ident,status="success",stage="12",completed=[k for k,_ in STAGES])
-        except Exception as e:self.update(ident,status="failed",error=str(e))
+        except Exception as e:
+            try:
+                p=json.loads((folder/"progress.json").read_text(encoding="utf8"))
+                if p.get("stage") in dict(STAGES):self.update(ident,stage=p["stage"],completed=p["completed"])
+            except (OSError,ValueError,KeyError):pass
+            self.update(ident,status="failed",error=str(e))
         finally:self.lock.release()
     def get(self,ident):
         with self.guard:
