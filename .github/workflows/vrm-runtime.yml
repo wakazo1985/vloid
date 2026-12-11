@@ -1,0 +1,26 @@
+name: VRM external runtime checks
+on:
+  push:
+    paths:
+      - 'vrm-runtime-check.mjs'
+      - '.github/workflows/vrm-runtime.yml'
+  workflow_dispatch:
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm install --no-audit --no-fund --save-exact three@0.186.0 @pixiv/three-vrm@3.6.1 playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - name: Obtain official sample used by three-vrm example
+        run: curl --fail --location --retry 3 'https://raw.githubusercontent.com/pixiv/three-vrm/v3.6.1/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm' -o sample.vrm
+      - name: Execute actual VRM runtime test
+        run: node vrm-runtime-check.mjs sample.vrm runtime-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runtime-report
+          path: runtime-report.json
