@@ -58,7 +58,7 @@ class ExtendedUVTests(unittest.TestCase):
                 if name=="export_texture_layer":return {**b,"path":str(exported),"sha256":digest(exported)}
                 raise AssertionError(name)
             def propose(kind,ctx,image=None):
-                return {"extended":{"regions":["r"],"hair":[],"toenails":False,"note":""},"marks":{"marks":[mark()],"note":""}}[kind]
+                return {"extended":{"regions":["r"],"hair":[],"toenails":False,"handnails":False,"note":""},"marks":{"marks":[mark()],"note":""}}[kind]
             r=asyncio.run(extend_textures(call,propose,out,lab,{}))
             self.assertEqual(r["status"],"native_uv_values_verified");self.assertEqual(r["edited_layers"],1)
 if __name__=="__main__":unittest.main()
