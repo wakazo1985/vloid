@@ -70,3 +70,13 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         a["mesh_intersections"]["pairs"]=[{"a":0,"b":1,"samples":28,"new_intersection_samples":0}]
         b["mesh_intersections"]["pairs"]=[{"a":0,"b":1,"samples":28,"new_intersection_samples":1}]
         self.assertFalse(improves(a,b))
+
+    async def test_clear_result_with_missing_coverage_rejected(self):
+        before=report(False);before["spring"]["joints"][0].update(max_penetration=.006,penetrating_samples=2,collision_samples=10)
+        after=report(True);after["spring"]["joints"][0].update(max_penetration=0,penetrating_samples=0,collision_samples=0)
+        state=[]
+        async def apply(o):state.append(o)
+        async def restore(o):state.pop()
+        async def measure(i):return after
+        r=await cumulative_trials(before,[1],apply,measure,restore,lambda x:None)
+        self.assertEqual(r["status"],"unresolved");self.assertEqual(state,[])

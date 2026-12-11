@@ -59,7 +59,7 @@ def verify_mesh_quality(mesh):
     return {"status":status,"failed_pairs":failed,"passed":status!="new_intersections_observed" and not failed,
             "full_mesh_collision_certification":"unconfirmed"}
 
-def native_physics_inventory(native,spring):
+def native_physics_inventory(native,spring,exported_targets=None):
     # Native IDs and exported glTF node IDs are distinct namespaces. No
     # inferred name matching or automatic static exemption is permitted.
     before=native.get("before",{})
@@ -74,7 +74,7 @@ def native_physics_inventory(native,spring):
         targets.append({"kind":"accessory","id":ident,"parameters":params,"status":"unclassified"})
     targets.append({"kind":"clothing","group_counts":before.get("group_counts",{}),"status":"unclassified"})
     return {"status":"unconfirmed","native_targets":targets,"exported_chains":spring.get("chains",[]),
-            "static_exemptions":[],"reason":"Native-to-export identity and mesh collision evidence required"}
+            "static_exemptions":[],"exported_target_associations":exported_targets or {},"reason":"Native-to-export identity and mesh collision evidence required"}
 
 def _verify_vrm_runtime(root,out,export_report,env):
     root=Path(root);out=Path(out)
@@ -95,7 +95,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
         raise RuntimeError("Required facial expressions or lookAt failed")
     r["rig_acceptance"]=verify_rig_evidence(r,export_report["vrm_version_requested"],export_report["inspection"]["spring_bone"]["chains"])
     native=json.loads((out/"stage12-validation.json").read_text(encoding="utf8"))
-    r["native_physics_inventory"]=native_physics_inventory(native,r["spring"])
+    r["native_physics_inventory"]=native_physics_inventory(native,r["spring"],r.get("spring_targets"))
     verify_face_evidence(out,r)
     from detail_diagnostics import run_capture
     python=root/"runtime/venv/Scripts/python.exe"

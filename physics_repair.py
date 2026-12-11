@@ -126,10 +126,11 @@ async def cumulative_trials(initial,options,apply,measure,restore,record,max_tri
                 await apply(option)
                 report=await measure(attempted)
                 changed=exported_stiffness_changes(current,report)
-                retain=bool(changed) and motion_preserved(initial,report) and (quality(report) or improves(current,report))
+                retain=bool(changed) and motion_preserved(initial,report) and improves(current,report)
+                if retain:kept.append(option)
                 record({"trial":attempted,"option":option,"retained":retain,"exported_stiffness_changes":changed,"collider":report["spring"].get("collision_status"),"mesh":report["mesh_intersections"].get("status")})
                 if retain:
-                    kept.append(option);current=report
+                    current=report
                     if quality(current):
                         committed=True
                         return {"status":"candidate_accepted","trials":attempted,"options":kept.copy()}

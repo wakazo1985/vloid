@@ -25,3 +25,15 @@ test('same-pose control distinguishes dynamic-only and shared intersections',()=
  move(.75,'head',45,'dynamic');move(.75,'head',45,'control');
  const p=m.report().pairs[0];assert.equal(p.dynamic_only.length,1);assert.equal(p.also_in_control.length,1);assert.equal(p.control_missing.length,0);
 });
+
+test('joint target association uses actual object ancestry, not names',()=>{
+ const scene=new Group(),bone=new Object3D(),duplicate=new Object3D(),tail=new Object3D();
+ bone.name=duplicate.name='same';scene.add(bone,duplicate);bone.add(tail);
+ const moving=new Mesh(new BoxGeometry(1,1,1),new MeshBasicMaterial()),other=new Mesh(new BoxGeometry(1,1,1),new MeshBasicMaterial());
+ tail.add(moving);duplicate.add(other);
+ const monitor=createMeshMonitor(scene,[{bone},{bone:duplicate}]);
+ const result=monitor.coverage([{index:0,runtime_indices:[0]},{index:1,runtime_indices:[1]}]);
+ assert.equal(result.status,'exported_joint_targets_observed');
+ assert.deepEqual(result.chain_targets.map(c=>c.mesh_indices),[[0],[1]]);
+ assert.ok(result.joint_targets.every(j=>j.meshes[0].rigid_ancestry));
+});

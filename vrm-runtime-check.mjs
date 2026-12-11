@@ -95,6 +95,7 @@ try {
   meshMonitor.sample('neutral',0);
   const spring=await checkSprings(vrm,gltf,version,meshMonitor.sample);
   const mesh_intersections=meshMonitor.report();
+  const spring_targets=meshMonitor.coverage(spring.chains);
   const arm=vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
   const raw=vrm.humanoid.getRawBoneNode('leftUpperArm');
   const base=arm.quaternion.clone(),rawBase=raw.quaternion.clone();
@@ -121,7 +122,7 @@ try {
   head.quaternion.copy(headBase);vrm.update(1/60);
   return {engine:'@pixiv/three-vrm',meshes,skinned,materials,morphs,missing,
     expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,face_render:faceRender,face_evidence:faceEvidence,
-    rig,spring,mesh_intersections,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
+    rig,spring,mesh_intersections,spring_targets,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,
     spring_motion_observed:joints.length>0&&finite&&maxSpring>.001,
     passed:rawAngle>.01&&restored<.001&&facial.passed&&finite&&rig.passed&&spring.structure_passed&&(spring.motion_status==="observed"||spring.motion_status==="no_springs_declared")};
