@@ -64,3 +64,20 @@ CustomItemForge run 48746555542: failure。ジョブログ149851529423でgit clo
 - tests/roadmap02_local_ai.py / .github/workflows/roadmap02-ai.yml: Ollama/Qwen3-VL 8Bを実際に起動し、色画像を入力してPydantic AIのツールに正しい色引数が渡ることを検証。結果未確認。VRoid MCPとの実際の接続は別途必要。
 - See-through: Windows向け公開ラッパー https://github.com/SuperFurias/see-through-windows を追加候補として確認。NF4/Blockswap比較候補。上流issueにWindows低VRAM時のRAM退避による低速化報告あり。RTX 5070 Ti 16GBでの実測は未実施。
 工程02は未完了。アプリ本体・配布EXEに変更なし。
+
+## 追加の実証結果
+VRoid Character MCP run 48747471865: success。取得リビジョン a7fe1d0945b4691727cfabd7c0915dbaac64025f。成果物 roadmap02-vroid-source-results.zip 内の正式 checks.json を確認。
+- Python 3.11.9、Node v22.16.0、git dirty=false。
+- Python 1236件合格、158ツールスキーマ一致、507ファイルのマニフェスト一致、JS検査合格。
+- native=false、native-domains はスキップ。実機成功と扱わない。
+- Qwen3-VL run 48747528588 はモデル準備中で結果未確定。
+
+## 実機診断GUI
+tests/roadmap02_hardware.py と launcher/Program.cs に実機診断を追加。アプリの生成エンジンは変更していない。
+- セットアップ済み専用labを対象に上流 doctor.py と check_native_domains.py --lab --json を実行。
+- See-throughの公式サンプル assets/test_image.png で現行公式CLIを実行、PSDをpsd-toolsで実際に読み込む。ファイルハッシュ、経過時間、nvidia-smiによるデバイス全体のメモリ使用量を記録。プロセス専有VRAMとは区別する。
+- output/roadmap02-hardware-*/ に結果・ログを保存。ユーザーの画像は不要。上流の初回モデル取得はネット接続を必要とする場合がある。
+- GUI配布ビルド https://github.com/wakazo1985/vloid/actions/runs/48748334880 は未確認。
+- 実機診断コード自体も未実行。CUDA/VRoid環境がない現環境で合格と判定しない。
+- NF4、blockswap、独立正解付き精度、RAM、外部ファイル書込監査、その他未検証技術の比較は残件。
+工程02未完了。
