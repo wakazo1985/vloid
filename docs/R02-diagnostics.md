@@ -15,8 +15,8 @@ CI https://github.com/wakazo1985/vloid/actions/runs/48789060059
 - 既存ジョブ4件、総合受付4件、顔体型回帰9件、構文検査も各環境成功。
 - Windowsランチャービルド・書込失敗自己検査成功。GUIの目視は未実施。
 - 本体を含む Windows GUI package run 48788953566 成功。
-- 全体回帰 run 48789060167 は確認時点で未確定。R02対象の個別検査合格と区別する。
+- 全体回帰 run 48789060167 / job 149996949582 は全ステップ成功を確認。
 根拠: https://docs.python.org/3.11/library/os.html#os.replace ; https://docs.python.org/3.11/library/msvcrt.html#msvcrt.locking ; https://learn.microsoft.com/dotnet/api/system.io.file.appendalltext?view=net-8.0
 
 ## 残件・範囲
-R02の対象実装・個別検証は完了。全体回帰の結果は次工程着手時に確認。不合格ならR02へ戻す。MCP/AIの詳細応答、補助処理stderr、Player.logはR03。履歴一覧GUI、ポート変更後の過去ジョブの選択、受付拒否ジョブの取得、解析のみ/PSDのみの統一管理、ライブ表示、ZIP、所有子孫プロセスの停止はR04。OS強制電源断・ストレージ物理故障や、ユーザーのVRoid実機上の動作は保証しない。
+R02の対象実装・個別検証・全体回帰は完了。MCP/AIの詳細応答、補助処理stderr、Player.logはR03。履歴一覧GUI、ポート変更後の過去ジョブの選択、受付拒否ジョブの取得、解析のみ/PSDのみの統一管理、ライブ表示、ZIP、所有子孫プロセスの停止はR04。OS強制電源断・ストレージ物理故障や、ユーザーのVRoid実機上の動作は保証しない。
