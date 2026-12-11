@@ -380,7 +380,8 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                     dest.write_text(json.dumps(r),encoding="utf8");return SimpleNamespace(returncode=0)
                 with patch("physics_repair.collect",collect),patch("physics_repair.subprocess.run",run):
                     if fail:
-                        with self.assertRaisesRegex(RuntimeError,"Exact clothing removal"):await repair_native_physics(call,root,out,lab,{},1)
+                        with self.assertRaisesRegex(RuntimeError,"Native result failed or uncertain"):await repair_native_physics(call,root,out,lab,{},1)
+                        self.assertEqual(session["counter"],1)
                     else:
                         r=await repair_native_physics(call,root,out,lab,{},1)
                         rows={x["kind"]:x for x in r["worn_mapping"]}
