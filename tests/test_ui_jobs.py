@@ -27,4 +27,17 @@ class UIJobTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             j=Jobs(Path(d),threading.Lock(),None)
             with self.assertRaises(RuntimeError):j.start(b"x","photo")
+    def test_no_person_never_launches_native_worker(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);lock=threading.Lock();lock.acquire()
+            ident="avatar-empty";folder=root/"output"/ident;folder.mkdir(parents=True)
+            j=Jobs(root,lock,lambda *args:{"status":"no_detection","face":[],"pose":[]})
+            j.jobs[ident]={"id":ident,"status":"running","stage":"04","completed":[]}
+            with patch("ui_jobs.subprocess.run") as worker:
+                j.run(ident,folder,root/"python.exe",b"fixture","photo",1)
+                worker.assert_not_called()
+            self.assertEqual(j.get(ident)["status"],"failed")
+            self.assertEqual(j.get(ident)["stage"],"04")
+            self.assertFalse(lock.locked())
 if __name__=="__main__":unittest.main()
