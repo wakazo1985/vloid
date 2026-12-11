@@ -44,3 +44,23 @@
 ## 判定
 工程02未完了。Windows標準GitHub-hostedランナーには使用者のRTX 5070 Tiや正規VRoid Studio対応版が存在することを確認できていない。GPU・VRoid実機・実アイテム検査はこのCIだけでは判定しない。
 現在の合格済み項目は限定的。残りのテストの実行結果を回収し、実機条件を満たして実測するまでは工程02を完了としない。フォルダ外への書き込み監査・取得コミットの固定・モデル別利用条件も未完。
+
+## 追試結果 2026-12-11 17:43 JST
+AI実推論 run 48746412145: success。ジョブログ149851032329で測定値を確認。
+|試験|検出結果|中央値（各3回、Windows CI CPU）|
+|---|---|---|
+|MediaPipe portrait.jpg|顔478点・身体33点|299.05 ms|
+|MediaPipe pose.jpg|顔0・身体33点|239.22 ms|
+|MediaPipe blank.png|顔0・身体0|未計測|
+|Anime YOLOv3|44顔、各28点|8048.68 ms|
+|Anime Faster R-CNN|38顔、各28点|8679.77 ms|
+|Anime worker|切り抜き1顔28点、モデルキャッシュ使用|未計測|
+
+検出数は精度ではない。アニメ同一サンプル上での速度比較に限りYOLOv3を継続する。正解ラベル・複数画像・RAM/VRAM未計測。オフラインフラグはネットワーク遮断監査ではない。
+CustomItemForge run 48746555542: failure。ジョブログ149851529423でgit cloneが認証要求を受け、対話無効で失敗したことを確認。ソース取得不可のため保留。公開検索結果は過去の資料を示すが現在の取得可能性を保証しない。権限要求や非公開リポジトリの迂回は行わない。ネイティブカスタムアイテム保存・再読み込みを代替の検証候補にする（未実施）。
+
+追加検証:
+- .github/workflows/roadmap02-vroid.yml: https://github.com/wakazo1985/vloid/actions/runs/48747471865 。上流README記載の tools/run_checks.ps1 -Manifest を実行。ソース・スキーマ・JSテストの結果待ち。ネイティブ検査とは別。
+- tests/roadmap02_local_ai.py / .github/workflows/roadmap02-ai.yml: Ollama/Qwen3-VL 8Bを実際に起動し、色画像を入力してPydantic AIのツールに正しい色引数が渡ることを検証。結果未確認。VRoid MCPとの実際の接続は別途必要。
+- See-through: Windows向け公開ラッパー https://github.com/SuperFurias/see-through-windows を追加候補として確認。NF4/Blockswap比較候補。上流issueにWindows低VRAM時のRAM退避による低速化報告あり。RTX 5070 Ti 16GBでの実測は未実施。
+工程02は未完了。アプリ本体・配布EXEに変更なし。
