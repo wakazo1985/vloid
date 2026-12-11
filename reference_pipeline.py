@@ -29,7 +29,8 @@ def verify_reference(image,out):
         if list(im.size)!=[evidence["width"],evidence["height"]]:raise RuntimeError("Reference dimensions differ")
     for name in ("face","pose"):
         rows=evidence[name]
-        if not isinstance(rows,list) or any(not isinstance(p,dict) or any(type(p.get(k)) not in (int,float) or not math.isfinite(p[k]) for k in ("x","y","z")) for p in rows):
+        keys=("x","y","score") if name=="face" and evidence.get("mode")=="anime" else ("x","y","z")
+        if not isinstance(rows,list) or any(not isinstance(p,dict) or any(type(p.get(k)) not in (int,float) or not math.isfinite(p[k]) for k in keys) for p in rows):
             raise RuntimeError("Invalid reference landmarks: "+name)
     result=coverage(evidence)
     if result!=evidence.get("coverage") or not (result["face_landmarks"] or result["pose_landmarks"]):raise RuntimeError("Missing or inconsistent reference detection")
