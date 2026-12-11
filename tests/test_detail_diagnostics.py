@@ -1,7 +1,7 @@
 import asyncio,json,sys,tempfile,unittest,subprocess
 from pathlib import Path
 from unittest.mock import patch
-from detail_diagnostics import clean,run_capture,collect_native,native_runs
+from detail_diagnostics import clean,run_capture,collect_native,native_runs,record
 from checked_mcp import CheckedSession,logged_session
 from face_body_fit import request_image_json
 from urllib.error import HTTPError
@@ -40,6 +40,7 @@ class Details(unittest.TestCase):
             r=json.loads(p.read_text().splitlines()[-1])
             self.assertEqual(r["status"],"session_failed")
             self.assertIn("connection rejected",r["traceback"])
+            first=json.loads(p.read_text().splitlines()[0]);self.assertEqual(first["call_id"],r["call_id"])
     def test_native_logs_only_new_runs(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);lab=root/"lab";out=root/"out";out.mkdir()
@@ -52,6 +53,8 @@ class Details(unittest.TestCase):
             m=json.loads((out/"native-log-manifest.json").read_text())
             self.assertTrue(m["player_log_found"]);self.assertEqual(len(m["files"]),1)
             self.assertEqual((out/m["files"][0]).read_text(),"new")
+            self.assertEqual(m["missing"],[{"run":new.name,"file":"bridge.jsonl"}])
+            self.assertEqual(m["new_run_count"],1)
     def test_http_error_and_malformed_output(self):
         class Response:
             status=200
@@ -69,4 +72,13 @@ class Details(unittest.TestCase):
             self.assertEqual(rows[1]["body"]["eval_count"],3)
             self.assertEqual(rows[-1]["body"],"backend failure")
             self.assertEqual(rows[-1]["http_status"],503)
+    def test_job_stage_and_progress(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d);(p/"job-state.json").write_text('{"stage":"04"}')
+            log=p/"calls.jsonl";record(log,status="started")
+            (p/"progress.json").write_text('{"stage":"08"}')
+            record(log,status="sent")
+            rows=[json.loads(x) for x in log.read_text().splitlines()]
+            self.assertEqual([r["stage"] for r in rows],["04","08"])
+            self.assertEqual(rows[0]["job_id"],p.name)
 if __name__=="__main__":unittest.main()
