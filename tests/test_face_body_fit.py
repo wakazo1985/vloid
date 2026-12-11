@@ -1,0 +1,82 @@
+import asyncio
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from face_body_fit import candidates,validate_plan,fit
+
+def scalar(ident,value=.2):
+    return {"id":ident,"name":"Fixture","type":"float","value":value,"min":-1,"max":1,"editable":True}
+
+def color(ident,value=None,**extra):
+    return {"id":ident,"type":"color","value":value or [.4,.4,.4,1],"editable":True,**extra}
+
+class Fixture:
+    def __init__(self):
+        self.domains={"face":[scalar("fixture/face")],"body":[scalar("fixture/body")],
+                      "colors":[color("colors/fixture/LeftEye"),color("colors/fixture/RightEye")]}
+        self.writes=[];self.partial=False;self.mismatch=False;self.stale=False
+    async def call(self,name,args):
+        if name=="get_status":return {"mode":"copy","model_token":"fixture-token"}
+        domain=args["domain"]
+        if name=="list_parameters":
+            rows=self.domains[domain];off=args["offset"];page=rows[off:off+1]
+            return {"model_token":"changed" if self.stale else "fixture-token","domain":domain,
+                "parameters":page,"total":len(rows),"next_offset":off+1 if off+1<len(rows) else None}
+        if name=="set_parameters":
+            self.writes.append((domain,args))
+            applied=[]
+            for c in args["changes"]:
+                if not self.mismatch:
+                    next(p for p in self.domains[domain] if p["id"]==c["id"])["value"]=c["value"]
+                applied.append({"id":c["id"]})
+            return {"ok":not self.partial,"settled":True,"model_token":"fixture-token","applied":applied}
+        raise AssertionError(name)
+
+def propose(domain,rows):
+    return {"changes":[{"id":k,"value":[.1,.2,.3,1] if domain=="colors" else .5} for k in rows],"notes":[]}
+
+class FitTests(unittest.TestCase):
+    def test_full_flow(self):
+        f=Fixture()
+        with tempfile.TemporaryDirectory() as d:
+            r=asyncio.run(fit(f.call,propose,d,{}))
+            self.assertEqual(r["status"],"native_values_verified")
+            self.assertEqual([x[0] for x in f.writes],["face","body","colors"])
+            self.assertEqual(r["domains"]["colors"]["readback_count"],2)
+            self.assertEqual(json.loads((Path(d)/"stage05-fit.json").read_text())["status"],r["status"])
+    def test_reject_unknown_and_range(self):
+        rows=candidates("face",[scalar("a")])
+        for changes in [[{"id":"invented","value":0}],[{"id":"a","value":3}],
+                        [{"id":"a","value":True}],[{"id":"a","value":float("nan")}],
+                        [{"id":"a","value":.5},{"id":"a","value":.6}]]:
+            with self.subTest(changes=changes),self.assertRaises(ValueError):
+                validate_plan({"changes":changes,"notes":[]},rows,"face")
+    def test_overlap(self):
+        rows=candidates("colors",[color("colors/a",affected_parameter_ids=["colors/b"]),color("colors/b")])
+        with self.assertRaises(ValueError):validate_plan(propose("colors",rows),rows,"colors")
+    def test_filter(self):
+        rows=candidates("colors",[color("colors/Hair/All"),color("colors/a",alias_of="colors/b"),color("colors/b")])
+        self.assertEqual(list(rows),["colors/b"])
+    def test_no_change(self):
+        f=Fixture()
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(asyncio.run(fit(f.call,lambda *_:{"changes":[],"notes":["not visible"]},d,{}))["status"],"unchanged")
+            self.assertFalse(f.writes)
+    def test_partial_stops(self):
+        f=Fixture();f.partial=True
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(RuntimeError):asyncio.run(fit(f.call,propose,d,{}))
+            self.assertEqual(len(f.writes),1)
+            self.assertEqual(json.loads((Path(d)/"stage05-fit.json").read_text())["status"],"failed")
+    def test_mismatch_stops(self):
+        f=Fixture();f.mismatch=True
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(RuntimeError,"readback differs"):asyncio.run(fit(f.call,propose,d,{}))
+            self.assertEqual(len(f.writes),1)
+    def test_stale_stops(self):
+        f=Fixture();f.stale=True
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaisesRegex(RuntimeError,"identity changed"):asyncio.run(fit(f.call,propose,d,{}))
+            self.assertFalse(f.writes)
+if __name__=="__main__":unittest.main()
