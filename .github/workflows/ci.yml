@@ -8,7 +8,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m compileall -q app.py anime_worker.py seethrough_adapter.py vroid_export.py auto_generate.py reference_pipeline.py photo_parts.py face_body_fit.py hair_fit.py hair_detail.py outfit_fit.py texture_fit.py tests
+      - run: python -m compileall -q app.py anime_worker.py seethrough_adapter.py vroid_export.py auto_generate.py reference_pipeline.py photo_parts.py face_body_fit.py hair_fit.py hair_detail.py outfit_fit.py texture_fit.py texture_detail.py tests
       - run: python -m unittest discover -s tests -p 'test_app.py' -v
       - run: python -m unittest discover -s tests -p 'test_auto_generate.py' -v
       - run: python -m unittest discover -s tests -p 'test_reference_pipeline.py' -v
@@ -23,7 +23,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p 'test_hair*.py' -v
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m unittest discover -s tests -p 'test_texture_fit.py' -v
+          python -m unittest discover -s tests -p 'test_texture*.py' -v
           exit $LASTEXITCODE
       - name: Portable runtime and actual model load
         shell: powershell
