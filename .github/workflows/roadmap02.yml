@@ -1,0 +1,40 @@
+name: Roadmap 02 - upstream model tests
+on:
+  push:
+    paths:
+      - 'tests/roadmap02.py'
+      - '.github/workflows/roadmap02.yml'
+  workflow_dispatch:
+jobs:
+  real-model-tests:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MediaPipe runtime
+        shell: powershell
+        run: ./setup.ps1
+      - name: MediaPipe real photo and blank inference
+        shell: powershell
+        run: |
+          & ./runtime/venv/Scripts/python.exe tests/roadmap02.py photo
+          exit $LASTEXITCODE
+      - name: Set up Anime Face Detector
+        shell: powershell
+        run: ./setup-anime.ps1
+      - name: Compare published anime detectors
+        shell: powershell
+        run: |
+          $env:HF_HOME = Join-Path $PWD 'models/huggingface'
+          $env:TORCH_HOME = Join-Path $PWD 'models/torch'
+          $env:HF_HUB_DISABLE_TELEMETRY = '1'
+          & ./runtime/anime-venv/Scripts/python.exe tests/roadmap02.py anime
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roadmap02-results
+          path: output/roadmap02/*-results.json
+          if-no-files-found: warn
