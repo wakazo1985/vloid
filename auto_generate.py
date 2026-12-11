@@ -181,6 +181,16 @@ async def generate(image, out, host):
                 lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
             if appearance_report["status"]!="appearance_reviewed":
                 raise RuntimeError("Appearance review incomplete")
+            from raster_review import refine_rasters,proposer as raster_proposer
+            from accessory_review import refine_accessory,proposer as accessory_proposer
+            raster_report=await refine_rasters(toolset.direct_call_tool,
+                raster_proposer(host,MODEL,out/"reference.png"),lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
+            if raster_report["status"]!="raster_reviewed":
+                raise RuntimeError("Raster review incomplete")
+            accessory_report=await refine_accessory(toolset.direct_call_tool,
+                accessory_proposer(host,MODEL,out/"input.png"),lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
+            if accessory_report["status"]!="accessory_reviewed":
+                raise RuntimeError("Accessory review incomplete")
             async with agent:
                 result=await agent.run([
                 "Face/body/eye, hair, clothing and accessory values have already been fitted and read back by stages 05–10 (including measured corrections where supported). Preserve them and the current model. Only review and export; do not edit the model or apply presets. Compare native screenshots to the reference. Call save_as and export_vrm with the current model token. Capture full_front, full_side, full_back. The output filename is "+stem+". State any unmatched features.",
