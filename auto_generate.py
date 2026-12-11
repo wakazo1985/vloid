@@ -253,6 +253,8 @@ def main():
         raise ValueError("Output must be a direct child of output/")
     if not a.image.resolve().is_relative_to(out):
         raise ValueError("Input must be inside the output job")
+    from reference_pipeline import verify_reference
+    verify_reference(a.image,out)
     from detail_diagnostics import native_runs,collect_native
     os.environ["VLOID_JOB_DIR"]=str(out)
     prior=native_runs(LAB)
