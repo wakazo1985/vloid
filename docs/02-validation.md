@@ -95,3 +95,14 @@ tests/roadmap02_hardware.py と launcher/Program.cs に実機診断を追加。�
 - 上流の同リビジョンの check_native_domains.py を直接確認。VRMが存在しない場合はスキップしても上流はpassを返す仕様。VLOID診断はこの場合partialとし、全合格扱いを防止する。既存VRM検査は新規書き出しの検証ではない。判定の回帰テスト8件を追加したが結果未確認。
 - 以前の配布ZIPには今回の修正は含まれない。最新版のビルド結果未確定。
 - GPU・VRoid実機結果は未取得。工程02未完了。
+
+## 固定リビジョン追試・診断回帰テスト
+- 固定版VRoid Character MCPの再取得と公開元検証 run 48749853782 は成功。実機なしの上流検証である。
+- VLOIDの診断判定回帰テスト8件は run 48749903301 の該当ステップで成功。その他のCIステップは確認時点で実行中。
+- 診断修正後のGUIビルド run 48749861276 は成功。
+- See-through公式READMEと公式スクリプトを確認し、実機診断にbf16+group offload、NF4、blockswapの3方式を追加。共通公式サンプル、seed 42、解像度1280、深度768、LayerDiff 30ステップ。既存生成機能は変更しない。
+- NF4は公式requirements-inference-bnb.txtから依存関係を同じローカルvenvに導入。方式ごとの成否、PSDのレイヤー情報、実行時間、GPUメモリサンプルを保存する。取得/初期準備込みの時間をウォーム推論速度と混同しない。
+- 3方式比較を含む最新GUIビルド run 48750311971 は結果未確認。GPU実測は未実施。
+- Qwen3-VL run 48747528588 はモデル準備中のまま。結果未確定。
+- 公式参考資料 https://github.com/shitagaki-lab/see-through#low-vram-users 。公開元のVRAM目安とVLOID実測値を区別する。
+- 工程02未完了。実機診断の結果回収が必要。その他の3D生成候補の動作比較と精度・RAM・外部書き込み監査も未実施。
