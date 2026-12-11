@@ -18,3 +18,13 @@ Qwen3-VLの実推論試験 run 48756130957 は確認時点でモデル準備中�
 
 ## 残件
 この実装は第一段階。任意の衣装のUV全面生成、眼・顔・身体の局所化粧と模様、髪材質のUVレイヤー、爪等、透過形状の作成、新規レイヤーの追加、正確なUVアイランド投影を網羅していない。現段階では既存レイヤーの色変更と小領域の衣装模様転写。UVガイドが取得できない対象は完了扱いしない。実機での見た目、保存再読込、AI推論精度は未検証。工程08は未完了。
+
+## 第二段階の追加実装
+- texture_detail.py: export_texture_surface の実際の image/UV/triangles を用いて Pillow のポリゴン描画で編集画像ごとのUVカバレッジを生成。UnityのV上向きをPNGの上原点に変換し、対応矩形が範囲外に出る場合は拒否。独立したUVアイランドの投影・カメラ較正は未実装。
+- 顔の局所化粧・BodySkinの模様は export_makeup_region_mask / export_body_paint_mask、preview_*_marks / paint_*_marks を利用し、新規ネイティブレイヤーを作成。新規レイヤーと既存の状態・順序・実PNG画素を照合。
+- 衣装の新規レイヤーは単一の正確な編集画像を確認できる場合のみ import_texture_layer で追加。複数の画像への割り当ては未実装。
+- 髪は begin_hair_edit と recolor_texture_layer で既存材質ラスターの色を変更し、アルファと読み戻しを検査。新規髪模様の全面生成ではない。
+- 足爪は inspect_toenail_targets と preview_toenail_color / paint_toenail_color を使用し、分離可能なネイティブ対象だけを編集。手爪はレンダラーと編集キャンバスの対応が未確定のため未実装。
+- tests/test_texture_detail.py に5件追加（UV向き・範囲・不正三角形・描画引数・模擬MCP新規レイヤー）。追試 run 48762725309。
+- Qwen実推論 run 48756130957 はモデル準備ステップで cancelled、推論ステップ skipped。接続成功の証拠なし。原因はログ未確認。05以降の実画像によるAI生成の検証は未完了。
+- 工程08は未完了。全面UV生成、単一画像の見えない部分の推定、正確な投影対応、手爪、髪模様、個別実機品質は残る。
