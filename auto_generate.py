@@ -95,8 +95,16 @@ def server():
                 proc.kill()
                 proc.wait()
 
-async def generate(image, out, host):
+async def generate(image, out, host, version=1):
     from PIL import Image, ImageOps
+    completed=["04"]
+    def progress(stage,finish=None):
+        if finish and finish not in completed:completed.append(finish)
+        path=out/"progress.json"
+        tmp=out/"progress.tmp"
+        tmp.write_text(json.dumps({"stage":stage,"completed":completed}),encoding="utf8")
+        tmp.replace(path)
+    progress("05")
     from fastmcp.client.transports import StdioTransport
     from pydantic_ai.mcp import MCPToolset
     py=UP/".venv/Scripts/python.exe"
@@ -130,7 +138,15 @@ async def generate(image, out, host):
             "outfit":lambda call:fit_outfit(call,outfit_proposer(host,MODEL,out/"reference.png",evidence),out),
             "texture":lambda call:fit_textures(call,texture_proposer(host,MODEL,out/"reference.png"),out,LAB,evidence),
             "texture_detail":lambda call:extend_textures(call,detail_texture_proposer(host,MODEL,out/"reference.png"),out,LAB,evidence)}
+        async def tracked(name,fn,call):
+            stage={"face":"05","hair":"06","outfit":"07","texture":"08","texture_detail":"08"}[name]
+            progress(stage)
+            result=await fn(call)
+            if name!="texture":progress(stage,stage)
+            return result
+        stages={name:(lambda call,n=name,f=fn:tracked(n,f,call)) for name,fn in stages.items()}
         assembly_report=await assemble(toolset.direct_call_tool,stages,out)
+        progress("10","09")
         if assembly_report["status"]!="assembly_readback_verified":
             raise RuntimeError("Native assembly incomplete")
         from review_fit import correct,detect,proposer as review_proposer
@@ -156,11 +172,13 @@ async def generate(image, out, host):
             accessory_proposer(host,MODEL,out/"input.png"),lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
         if accessory_report["status"]!="accessory_reviewed":
             raise RuntimeError("Accessory review incomplete")
+        progress("11","10")
         from native_output import export_pair,inspect_vrm
         export_report=await export_pair(toolset.direct_call_tool,out,LAB,
-            lambda path,allow:inspect_vrm(path,UP,out,env,allow))
+            lambda path,allow:inspect_vrm(path,UP,out,env,allow),version=version)
         if export_report["status"]!="native_pair_verified":
             raise RuntimeError("Native output incomplete")
+        progress("12","11")
         from native_validation import verify_reopen
         validation=await verify_reopen(toolset.direct_call_tool,out,LAB,export_report)
         if validation["status"]!="native_reopen_and_reedit_verified":
@@ -186,6 +204,7 @@ def main():
     p.add_argument("--check-imports",action="store_true")
     p.add_argument("--image",type=Path)
     p.add_argument("--out",type=Path)
+    p.add_argument("--vrm-version",type=int,choices=(0,1),default=1)
     a=p.parse_args()
     if a.check_imports:
         import httpx2
@@ -212,7 +231,7 @@ def main():
     if not a.image.resolve().is_relative_to(out):
         raise ValueError("Input must be inside the output job")
     with server() as (host,env):
-        asyncio.run(generate(a.image,out,host))
+        asyncio.run(generate(a.image,out,host,a.vrm_version))
 
 if __name__=="__main__":
     main()
