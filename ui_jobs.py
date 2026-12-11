@@ -13,8 +13,8 @@ def read_progress(folder):
     return {"stage":p["stage"],"completed":p["completed"]}
 
 class Jobs:
-    def __init__(self,root,lock,analyze):
-        self.root=Path(root);self.lock=lock;self.analyze=analyze
+    def __init__(self,root,lock,analyze,decompose=None):
+        self.root=Path(root);self.lock=lock;self.analyze=analyze;self.decompose=decompose
         self.guard=threading.Lock();self.jobs={};self.active=set()
     def folder(self,ident):return self.root/"output"/ident
     def persist(self,state):
@@ -36,14 +36,17 @@ class Jobs:
                     state=json.loads(path.read_text(encoding="utf8"))
                     if not isinstance(state,dict) or state.get("schema")!=1 or state.get("id")!=ident or state.get("status") not in TERMINAL|{"running"} or state.get("stage") not in dict(STAGES) or not isinstance(state.get("completed"),list):raise ValueError("Invalid persisted job state")
                     stages=[k for k,_ in STAGES]
-                    if state["completed"]!=stages[:len(state["completed"])] or (state["status"]=="success" and (state["stage"]!="12" or state["completed"]!=stages)):raise ValueError("Invalid saved stage completion")
+                    kind=state.get("kind","generate")
+                    if kind not in ("generate","analyze","decompose"):raise ValueError("Invalid saved job kind")
+                    expected=stages if kind=="generate" else ["04"]
+                    if state["completed"]!=stages[:len(state["completed"])] or (state["status"]=="success" and (state["stage"]!=expected[-1] or state["completed"]!=expected)):raise ValueError("Invalid saved stage completion")
                     if state["status"]=="running":
                         try:state.update(read_progress(folder))
                         except (OSError,ValueError,KeyError):pass
                         state.update(status="interrupted",error="前回の処理は終了前に中断されました。自動再開はしません。",ended_at=utc(),updated_at=utc())
                         self.record(ident,state["stage"],"recovered_interrupted")
                         self.persist(state)
-                    elif state["status"]=="success":
+                    elif state["status"]=="success" and kind=="generate":
                         # Never expose an old verified result if its bytes or receipts changed.
                         self.verify_outputs(folder,ident)
                 except Exception as exc:
@@ -53,21 +56,22 @@ class Jobs:
                     except OSError:logging.exception("Recovery event could not be saved: %s",ident)
                     # Preserve original state for diagnosis; do not overwrite corrupted evidence.
                 self.jobs[ident]=state
-    def start(self,raw,mode,version=1):
+    def start(self,raw,mode,version=1,kind="generate"):
+        if kind not in ("generate","analyze","decompose"):raise ValueError("不正な処理種別")
         if mode not in ("photo","anime") or type(version)!=int or version not in (0,1):raise ValueError("入力設定が不正です")
         if not self.lock.acquire(blocking=False):raise RuntimeError("別の処理が実行中です")
         ident=None
         try:
             ident="avatar-"+uuid.uuid4().hex;folder=self.folder(ident);folder.mkdir(parents=True)
-            state={"schema":1,"id":ident,"status":"running","stage":"04","completed":[],"mode":mode,"version":version,"error":None,"created_at":utc(),"updated_at":utc(),"python":sys.version.split()[0],"input_sha256":hashlib.sha256(raw).hexdigest(),"input_bytes":len(raw)}
+            state={"schema":1,"id":ident,"status":"running","stage":"04","completed":[],"mode":mode,"version":version,"kind":kind,"error":None,"created_at":utc(),"updated_at":utc(),"python":sys.version.split()[0],"input_sha256":hashlib.sha256(raw).hexdigest(),"input_bytes":len(raw)}
             with self.guard:self.jobs[ident]=state
             self.persist(state)
             self.record(ident,"04","accepted",mode=mode,vrm_version=version,input_bytes=len(raw),input_sha256=state["input_sha256"],python=state["python"])
             append_log(folder/"generation.log","受付完了・画像解析開始前")
             worker=self.root/"runtime/ai-venv/Scripts/python.exe"
-            if not worker.is_file():raise RuntimeError("GUIでセットアップを実行してください")
+            if kind=="generate" and not worker.is_file():raise RuntimeError("GUIでセットアップを実行してください")
             with self.guard:self.active.add(ident)
-            threading.Thread(target=self.run,args=(ident,folder,worker,raw,mode,version),daemon=True).start()
+            threading.Thread(target=self.run,args=(ident,folder,worker,raw,mode,version,kind),daemon=True).start()
             return ident
         except Exception as exc:
             if ident in self.jobs:
@@ -114,11 +118,20 @@ class Jobs:
             with p.open("rb") as stream:sha=hashlib.file_digest(stream,"sha256").hexdigest()
             if sha!=receipts[p.name]["sha256"] or p.stat().st_size!=receipts[p.name]["bytes"]:raise RuntimeError("出力ファイルの整合性が確認できません")
             if ext==".vrm" and runtime.get("sha256")!=sha:raise RuntimeError("VRM検証対象が一致しません")
-    def run(self,ident,folder,worker,raw,mode,version):
+    def run(self,ident,folder,worker,raw,mode,version,kind="generate"):
         try:
             self.record(ident,"04","analysis_started")
             append_log(folder/"generation.log","画像解析開始")
-            evidence=self.analyze(raw,mode,folder)
+            if kind=="decompose":
+                if self.decompose is None:raise RuntimeError("PSD分解処理が未設定です")
+                evidence=self.decompose(raw,mode,folder)
+            else:evidence=self.analyze(raw,mode,folder)
+            if kind!="generate":
+                atomic_json(folder/"analysis-result.json",evidence)
+                self.record(ident,"04","analysis_finished",kind=kind)
+                append_log(folder/"generation.log","解析終了（3D生成なし）")
+                self.update(ident,status="success",stage="04",completed=["04"],ended_at=utc())
+                return
             if not isinstance(evidence,dict) or evidence.get("status")=="no_detection" or not (evidence.get("face") or evidence.get("pose")):
                 raise RuntimeError("人物の特徴点を検出できません。別の画像を選択してください。")
             self.record(ident,"04","analysis_finished",face_count=len(evidence.get("face",[])),pose_count=len(evidence.get("pose",[])))
@@ -156,7 +169,7 @@ class Jobs:
         files=[]
         for p in sorted(folder.iterdir()):
             if p.is_symlink() or not p.is_file():continue
-            if p.suffix.lower() in (".png",".json",".jsonl",".log") or (state["status"]=="success" and p.name in (ident+".vroid",ident+".vrm")):
+            if p.suffix.lower() in (".png",".json",".jsonl",".log") or (state["status"]=="success" and state.get("kind","generate")=="generate" and p.name in (ident+".vroid",ident+".vrm")):
                 files.append({"name":p.name,"bytes":p.stat().st_size})
         state["files"]=files
         return state
