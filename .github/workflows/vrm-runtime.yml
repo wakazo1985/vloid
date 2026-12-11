@@ -23,7 +23,7 @@ jobs:
       - name: Execute actual VRM runtime test
         run: |
           node vrm-runtime-check.mjs sample.vrm runtime-report.json
-          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const r=JSON.parse(fs.readFileSync("runtime-report.json"));assert.equal(r.engine,"@pixiv/three-vrm");assert.equal(r.facial.version,1);assert.equal(r.facial.required.length,13);assert.equal(r.facial.passed,true);assert.equal(r.passed,true);assert.equal(r.face_render.status,'captured');assert.equal(r.face_render.files.length,15);console.log(JSON.stringify(r.facial,null,2));'
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const r=JSON.parse(fs.readFileSync("runtime-report.json"));assert.equal(r.engine,"@pixiv/three-vrm");assert.equal(r.facial.version,1);assert.equal(r.facial.required.length,13);assert.equal(r.facial.passed,true);assert.equal(r.passed,true);assert.equal(r.face_render.status,"captured");assert.equal(r.face_render.files.length,15);console.log(JSON.stringify(r.facial,null,2));'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
