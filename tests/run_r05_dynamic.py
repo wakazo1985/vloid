@@ -58,6 +58,7 @@ def main():
     require("appearance_fit.py","set_parameters",["expected_model","domain","changes","scope","category"])
     require("physics_repair.py","set_parameters",["expected_model","domain","changes"])
     require("physics_repair.py","set_parameters",["expected_model","domain","changes","category"])
+    require("physics_repair.py","set_parameters",["expected_model","domain","changes","scope"])
     for prefix in ("body","makeup"):
         require("texture_detail.py","preview_"+prefix+"_marks",["expected_model","mask_id","expected_mask_sha256","marks"])
         require("texture_detail.py","paint_"+prefix+"_marks",["expected_model","mask_id","expected_mask_sha256","marks","layer_name","opacity"])

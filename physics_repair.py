@@ -19,7 +19,8 @@ def motion_preserved(before,after):
     def rows(r):
         return {(j["index"],j["name"],j.get("child")):j for j in r["spring"]["joints"]}
     a,b=rows(before),rows(after)
-    if a.keys()!=b.keys() or not a:return False
+    if a.keys()!=b.keys():return False
+    if not a:return before["spring"].get("motion_status")==after["spring"].get("motion_status")=="no_springs_declared"
     for k,j in a.items():
         q=b[k]
         if q.get("motion")!="observed" or not q.get("settled") or not q.get("finite"):return False
@@ -48,7 +49,10 @@ def exported_stiffness_changes(before,after):
     return changes
 
 def native_params(state,option):
-    if option.get("domain","hair_bones")=="general":return state["general"]
+    domain=option.get("domain","hair_bones")
+    if domain=="general":return state["general"]
+    if domain=="accessories":return state["accessories"][option["scope"]]
+    if domain=="clothing":return state["clothing_positions"]
     return state["hair_physics"][option["category"]]["parameters"]
 
 # Exact native properties from pinned MCP agent/parameters.js.
@@ -76,6 +80,16 @@ def native_value_equal(a,b):
     return equal_value(a,b)
 
 def exported_control_changes(before,after,option):
+    if isinstance(option,dict) and option.get("property")=="geometry":
+        try:a,b=export_identity(before),export_identity(after)
+        except RuntimeError:return []
+        if a[0]!=b[0] or a[1].keys()!=b[1].keys():return []
+        changed=[]
+        for key,x in a[1].items():
+            y=b[1][key]
+            if any(x.get(k)!=y.get(k) for k in ("bones","joint_keys","vertices")):return []
+            if any(x.get(k)!=y.get(k) for k in ("geometry_sha256","rest_world_sha256")):changed.append({"mesh_key":key,"before":x.get("rest_world_sha256"),"after":y.get("rest_world_sha256")})
+        return changed
     if not isinstance(option,dict) or option.get("property","stiffness")=="stiffness":
         return exported_stiffness_changes(before,after)
     # VRoid's amplitude/error reduction export mapping is not documented.
@@ -199,6 +213,23 @@ async def probe_worn_targets(targets,baseline,remove,measure,reopen,record):
         rows.append(row);record(row)
     return rows
 
+def geometry_candidates(domain,rows,scope=None):
+    # Use only upstream exact native part-origin controls with metres. Keep
+    # attachment/scale/orientation and all non-target native controls intact.
+    for p in rows:
+        ident=p.get("id","")
+        expected=(f"accessories/{scope}/PartOriginLocalPosition" if domain=="accessories" else None)
+        if domain=="accessories" and ident!=expected:continue
+        if domain=="clothing" and (not ident.startswith("clothing/") or not ident.endswith("/position")):continue
+        old=p.get("value")
+        if p.get("type")!="vector3" or p.get("units")!="meters" or p.get("editable") is not True or p.get("persistent") is False or not isinstance(old,list) or len(old)!=3 or not all(number(x) for x in old):continue
+        for axis in range(3):
+            for direction in (-1,1):
+                new=old.copy();new[axis]+=direction*.005
+                option={"domain":domain,"id":ident,"old":old.copy(),"new":new,"property":"geometry"}
+                if scope is not None:option["scope"]=scope
+                yield option
+
 def candidates(category,rows):
     # VRoid's documented hair bounce controls. Do not change BoneCount or
     # SpringRootRate during correction because they can change topology.
@@ -267,8 +298,9 @@ def improves(current,trial):
         better|=(n<count or d<depth-1e-6)
     for k,(count,samples,neutral) in a[1].items():
         n,s,v=b[1][k]
-        if s!=samples or v!=neutral or n>count:return False
-        better|=n<count
+        # Removing a baseline overlap is allowed; introducing one is not.
+        if s!=samples or (v is True and neutral is not True) or n>count:return False
+        better|=n<count or (neutral is True and v is False)
     return better
 
 async def cumulative_trials(initial,options,apply,measure,restore,record,max_trials=None,deadline=None):
@@ -342,7 +374,9 @@ async def repair_native_physics(call,root,out,lab,env,version):
     baseline=await collect(call,token)
     expected=copy.deepcopy(baseline)
     async def read_controls(option):
-        if option.get("domain")=="general":return await list_domain(call,"general",token)
+        domain=option.get("domain","hair_bones")
+        if domain in ("general","clothing"):return await list_domain(call,domain,token)
+        if domain=="accessories":return await scoped_parameters(call,token,domain,scope=option["scope"])
         return await scoped_parameters(call,token,"hair_bones",category=option["category"])
     async def write(option,key):
         rows=await read_controls(option)
@@ -355,6 +389,7 @@ async def repair_native_physics(call,root,out,lab,env,version):
         if not native_value_equal(p.get("value"),value):
             args={"expected_model":token,"domain":option.get("domain","hair_bones"),"changes":[{"id":option["id"],"value":value}]}
             if args["domain"]=="hair_bones":args["category"]=option["category"]
+            if args["domain"]=="accessories":args["scope"]=option["scope"]
             r=payload(await call("set_parameters",args))
             if r.get("model_token")!=token or r.get("ok") is not True or r.get("settled") is not True or {v.get("id") for v in r.get("applied",[])}!={option["id"]}:raise RuntimeError("Physics native write unconfirmed")
         after=await read_controls(option)
@@ -369,6 +404,11 @@ async def repair_native_physics(call,root,out,lab,env,version):
         if not quality(initial):
             # General controls are few and must not be starved by the hair list.
             options.extend(general_candidates(await list_domain(call,"general",token)))
+            # A pose-control overlap is not necessarily a spring fault; include
+            # reversible native garment/accessory placement options as well.
+            if baseline.get("clothing_positions"):options.extend(geometry_candidates("clothing",await list_domain(call,"clothing",token)))
+            for ident in sorted(baseline.get("accessories",{})):
+                options.extend(geometry_candidates("accessories",await scoped_parameters(call,token,"accessories",scope=ident),ident))
             for cat in sorted({g["category"] for g in await hair_geometry(call,token)}):
                 options.extend(candidates(cat,await scoped_parameters(call,token,"hair_bones",category=cat)))
         receipt["initial"]={"collider":initial["spring"].get("collision_status"),"mesh":initial["mesh_intersections"].get("status")}

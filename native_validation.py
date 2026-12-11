@@ -62,7 +62,8 @@ async def collect(call,token):
     accvals={k:param_values(await scoped_parameters(call,token,"accessories",k),"accessories") for k in sorted(acc)}
     return {"shape":await snapshot(call,token),"group_counts":type_counts(await inventory(call,token)),
             "hair":hair,"expressions":expressions,"hair_physics":bones,"accessories":accvals,
-            "general":param_values(await list_domain(call,"general",token),"general")}
+            "general":param_values(await list_domain(call,"general",token),"general"),
+            "clothing_positions":param_values([p for p in await list_domain(call,"clothing",token) if p.get("id","").endswith("/position") and p.get("type")=="vector3"],"clothing_positions")}
 
 async def body_reference(call,token,out,lab,tag):
     r=checked(await call("capture_body_reference",{"expected_model":token,"label":tag}),token)

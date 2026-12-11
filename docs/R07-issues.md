@@ -26,13 +26,13 @@
 | 07-20 | 初期交差判別 | open |
 | 07-21 | 全フレーム交差 | partial |
 | 07-22 | 髪修正制御 | implemented |
-| 07-23 | 衣装装飾個別修正 | open |
-| 07-24 | 形状起因交差修正 | open |
+| 07-23 | 衣装装飾個別修正 | native_unverified |
+| 07-24 | 形状起因交差修正 | partial |
 | 07-25 | 候補取りこぼし | partial |
 | 07-26 | 調整幅と揺れ維持 | open |
 | 07-27 | 完全復旧 | partial |
 | 07-28 | 貫通解消実証 | native_unverified |
-| 07-29 | 未照合時の合否 | open |
+| 07-29 | 未照合時の合否 | implemented |
 | 07-30 | 時間・タイムアウト | partial |
 
 implemented = コードあり・最新CI未確認。native_unverified = 実機未確認。partial = 一部対応。sample_failure = 公開モデルで不合格観測。open = 未解決。

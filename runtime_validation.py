@@ -139,7 +139,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
     # Persist and explicitly distinguish coverage from structural engine success.
     inventory=r["native_physics_inventory"]
     inventory["unresolved_targets"]=[x for x in inventory["native_targets"] if x.get("status") not in ("observed_control_response","static_verified")]
-    r["r07_coverage"]={"status":"unconfirmed" if inventory["unresolved_targets"] or r["spring"].get("collision_status")=="coverage_incomplete" else "observed",
+    r["r07_coverage"]={"status":"unconfirmed" if inventory["unresolved_targets"] or r["spring"].get("collision_status")=="coverage_incomplete" or r.get("spring_targets",{}).get("status")=="unassociated_joints_present" else "observed",
         "unresolved_target_count":len(inventory["unresolved_targets"]),
         "collider_status":r["spring"].get("collision_status"),
         "full_mesh_collision_certification":"unconfirmed"}
@@ -170,6 +170,8 @@ def _verify_vrm_runtime(root,out,export_report,env):
         raise RuntimeError("Spring collider penetration detected; see stage12-vrm-runtime.json. Native settings require review and re-export.")
     if export_report["inspection"]["spring_bone"]["chains"]>0 and r.get("spring_motion_observed") is not True:
         raise RuntimeError("Exported springs did not move in external runtime")
+    if r["r07_coverage"]["status"]!="observed":
+        raise RuntimeError("R07 native target or collider coverage incomplete; exported files are unverified drafts")
     return r
 
 def verify_vrm_runtime(root,out,export_report,env):
