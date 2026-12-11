@@ -1,4 +1,5 @@
 // R06: observe the actual three-vrm expression manager. Not a tracking engine.
+import {Vector3,Quaternion} from 'three';
 const EPS=1e-5,GEOMETRY_EPS=1e-7;
 const eyeAngle=(a,b)=>a.clone().normalize().angleTo(b.clone().normalize());
 const mouths=['aa','ih','ou','ee','oh'],blinks=['blink','blinkLeft','blinkRight'];
@@ -38,6 +39,72 @@ export function geometryChange(objects,weights){
  }
  return {finite:valid&&finite(weights)&&offset===weights.length,changed_vertices:vertices,max_local_displacement:max};
 }
+// Geometric localization proxy, not anatomical segmentation. Use the actual
+// humanoid eye anchors and Three.js' morphed/skinned vertex positions.
+export function regionForPoint(x,y,z){
+ if(![x,y,z].every(Number.isFinite))return 'invalid';
+ if(Math.abs(z)>2||Math.abs(x)>1.5||y>1||y< -2)return 'outside';
+ if(Math.abs(y)<=.5&&Math.abs(x-.5)<=.5)return 'leftEye';
+ if(Math.abs(y)<=.5&&Math.abs(x+.5)<=.5)return 'rightEye';
+ if(y< -.5&&y>=-1.5&&Math.abs(x)<=.7)return 'mouth';
+ return 'otherFace';
+}
+export function localizeFace(vrm,objects,neutralWeights,activeWeights){
+ const left=vrm.humanoid.getRawBoneNode('leftEye'),right=vrm.humanoid.getRawBoneNode('rightEye');
+ const head=vrm.humanoid.getNormalizedBoneNode?.('head');
+ if(!left||!right||!head)return {status:'unmeasured',reason:'Eye/head anchors unavailable'};
+ vrm.scene?.updateMatrixWorld(true);
+ const l=left.getWorldPosition(new Vector3()),r=right.getWorldPosition(new Vector3());
+ const origin=l.clone().add(r).multiplyScalar(.5),scale=l.distanceTo(r);
+ if(!Number.isFinite(scale)||scale<1e-6)return {status:'unmeasured',reason:'Invalid eye separation'};
+ const xAxis=l.clone().sub(r).normalize();
+ const yAxis=new Vector3(0,1,0).applyQuaternion(head.getWorldQuaternion(new Quaternion()));
+ yAxis.addScaledVector(xAxis,-yAxis.dot(xAxis)).normalize();
+ const zAxis=xAxis.clone().cross(yAxis).normalize();
+ if(yAxis.lengthSq()<.9)return {status:'unmeasured',reason:'Degenerate head basis'};
+ const bins=Object.fromEntries(['leftEye','rightEye','mouth','otherFace','outside'].map(k=>[k,{vertices:0,energy:0,max:0}]));
+ let offset=0,valid=true;
+ const neutral=new Vector3(),active=new Vector3(),p=new Vector3();
+ for(const mesh of objects){
+  const weights=mesh.morphTargetInfluences,count=weights.length,saved=Array.from(weights);
+  const a=neutralWeights.slice(offset,offset+count),b=activeWeights.slice(offset,offset+count);offset+=count;
+  if(!a.some((w,i)=>Math.abs(w-b[i])>EPS))continue;
+  const n=mesh.geometry?.getAttribute('position')?.count;
+  if(!n){valid=false;continue;}
+  try{
+   // Compare using the same current bone pose; only morph values change.
+   // Restore the original influences before leaving the probe.
+   for(let i=0;i<count;i++)weights[i]=a[i];
+   const baseline=new Float64Array(n*3);
+   for(let i=0;i<n;i++){
+    mesh.getVertexPosition(i,neutral);mesh.localToWorld(neutral);
+    neutral.toArray(baseline,3*i);
+   }
+   for(let i=0;i<count;i++)weights[i]=b[i];
+   for(let i=0;i<n;i++){
+    neutral.fromArray(baseline,3*i);mesh.getVertexPosition(i,active);mesh.localToWorld(active);
+    const d=neutral.distanceTo(active)/scale;
+    if(!Number.isFinite(d)){valid=false;continue;}
+    if(d<1e-5)continue;
+    p.copy(neutral).sub(origin).divideScalar(scale);
+    const region=regionForPoint(p.dot(xAxis),p.dot(yAxis),p.dot(zAxis));
+    if(region==='invalid'){valid=false;continue;}
+    const bin=bins[region];bin.vertices++;bin.energy+=d*d;bin.max=Math.max(bin.max,d);
+   }
+  }finally{for(let i=0;i<count;i++)weights[i]=saved[i];}
+ }
+ return {status:valid&&offset===neutralWeights.length&&offset===activeWeights.length?'measured':'invalid',eye_separation:scale,bins,
+  method:'eye-anchored geometric proxy; Three.js getVertexPosition; same pose; not semantic landmark segmentation'};
+}
+export function regionPass(name,probe){
+ if(probe.status!=='measured')return null;
+ const e=probe.bins;
+ if(name==='blinkLeft')return e.leftEye.vertices>0&&e.leftEye.energy>1.5*e.rightEye.energy;
+ if(name==='blinkRight')return e.rightEye.vertices>0&&e.rightEye.energy>1.5*e.leftEye.energy;
+ if(name==='blink')return e.leftEye.vertices>0&&e.rightEye.vertices>0;
+ if(mouths.includes(name))return e.mouth.vertices>0&&e.mouth.energy>e.outside.energy;
+ return null;
+}
 export function checkExpressions(vrm,objects,version){
  const manager=vrm.expressionManager;
  const state=()=>objects.flatMap(o=>Array.from(o.morphTargetInfluences));
@@ -62,12 +129,14 @@ export function checkExpressions(vrm,objects,version){
    const v=delta(full,a);vectors.set(name,v);
    const valid=finite(half)&&finite(full)&&finite(restored);
    const geometry=geometryChange(objects,v);
+   const localization=required.includes(name)?localizeFace(vrm,objects,a,full):{status:'not_required'};
+   const region_verified=regionPass(name,localization);
    const changed=valid&&distance(full,a)>EPS;
    const actualGeometry=geometry.finite&&geometry.changed_vertices>0;
    const halfOk=distance(delta(half,a),scaled(v,binaryWeight(expression,.5)))<EPS;
    const restoredOk=distance(restored,a)<EPS;
    const passed=changed&&actualGeometry&&halfOk&&restoredOk&&Math.abs(weight-1)<EPS;
-   trials.push({name,weight,is_binary:expression.isBinary,morph_changed:changed,geometry,half_verified:halfOk,restored:restoredOk,passed});
+   trials.push({name,weight,is_binary:expression.isBinary,morph_changed:changed,geometry,localization,region_verified,half_verified:halfOk,restored:restoredOk,passed});
    if(required.includes(name)&&!passed)failures.push('Required expression failed: '+name);
   }
   const left=vectors.get('blinkLeft'),right=vectors.get('blinkRight');
@@ -158,7 +227,9 @@ export function checkExpressions(vrm,objects,version){
     if(gazeMixed.length!==2*(version===1?5:4))failures.push('Incomplete mixed gaze tests');
    }
   }else failures.push('LookAt component missing');
-  return {version,required,missing,trials,mixed,blink_distinct:distinct,look_at:{mode:gazeMode,trials:gazeTrials,mixed:gazeMixed},failures,
+  const regionTrials=trials.filter(t=>mouths.includes(t.name)||blinks.includes(t.name));
+  const anatomical_proxy={status:regionTrials.length===8&&regionTrials.every(t=>t.region_verified===true)?'passed':regionTrials.some(t=>t.region_verified===false)?'failed':'unmeasured',trials:regionTrials.map(t=>({name:t.name,passed:t.region_verified}))};
+  return {version,required,missing,trials,mixed,blink_distinct:distinct,anatomical_proxy,look_at:{mode:gazeMode,trials:gazeTrials,mixed:gazeMixed},failures,
    passed:missing.length===0&&failures.length===0&&mixed.length===2*(version===1?5:4)&&gazeTrials.length===4,
    scope:'Runtime morph weights, local POSITION vertex deformation and eye rotations; anatomical localization and actual camera/microphone tracking are separate acceptance checks.'};
  }finally{neutral();if(gaze)gaze.autoUpdate=auto;}
