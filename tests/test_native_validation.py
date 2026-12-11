@@ -33,6 +33,7 @@ class NativeValidationTests(unittest.TestCase):
                     domain=args["domain"]
                     rows=[{"id":"face/f","type":"float","editable":True,"value":state["face"],"min":0,"max":1}] if domain=="face" else [{"id":"expressions/Happy/0/0","type":"float","value":.5,"min":0,"max":1}] if domain=="expressions" else []
                     return {**b,"domain":domain,"scope":args.get("scope"),"total":len(rows),"next_offset":None,"parameters":rows}
+                if name=="list_texture_regions":return {**b,"regions":[]}
                 if name=="list_hair_groups":return {**b,"groups":[]}
                 if name=="list_accessories":return {**b,"instances":[]}
                 if name=="list_groups":return {**b,"groups":[],"membership_complete":True}
