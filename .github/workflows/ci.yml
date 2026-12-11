@@ -14,6 +14,7 @@ jobs:
       - run: python -m unittest discover -s tests -p 'test_reference_pipeline.py' -v
       - run: python -m unittest discover -s tests -p 'test_seethrough.py' -v
       - run: python -m unittest discover -s tests -p 'test_vroid_export.py' -v
+      - run: python -m unittest discover -s tests -p 'test_hardware_report.py' -v
       - name: Portable runtime and actual model load
         shell: powershell
         run: ./setup.ps1
