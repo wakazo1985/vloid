@@ -8,6 +8,7 @@ from native_validation import collect,body_reference,same
 from native_output import digest
 from texture_fit import verified_file,read_rgba
 from review_fit import capture
+from process_identity import native_identity,assert_exited
 
 def native_pid(state):
     pid=state.get("pid")
@@ -110,6 +111,7 @@ def compare_rasters(before,after):
 
 async def prepare_cold(call,out,lab):
     initial=await status(call);token=initial["model_token"];pid=native_pid(initial)
+    old_process=native_identity(pid,lab)
     before={"parameters":await collect(call,token),"textures":await raster_snapshot(call,token,lab),
             "rig":await body_reference(call,token,out,lab,"cold-before")}
     save_json(Path(out)/"stage12-cold-before.json",before)
@@ -117,6 +119,8 @@ async def prepare_cold(call,out,lab):
     r=payload(await call("exit_vroid",{"expected_model":token,"discard_unsaved":True,"close_attached":False}))
     if r.get("stopped") is not True or r.get("mode")!="copy" or r.get("graceful") is not True or r.get("pid")!=pid:
         raise RuntimeError("Owned native process exit not confirmed")
+    assert_exited(old_process)
+    r["os_process"]=old_process;r["os_exit_verified"]=True
     save_json(Path(out)/"stage12-cold-exit.json",r)
     return before,r
 
@@ -127,6 +131,10 @@ async def verify_cold(call,out,lab,before,exit_receipt,expected_hash):
         if digest(path)!=expected_hash or digest(out/path.name)!=expected_hash:raise RuntimeError("Saved VROID hash changed")
         s=await status(call);token=s["model_token"];pid=native_pid(s)
         if pid==exit_receipt["pid"]:raise RuntimeError("Cold reopen did not establish a different native PID")
+        if exit_receipt.get("os_exit_verified") is not True:raise RuntimeError("Old native OS exit not verified")
+        assert_exited(exit_receipt["os_process"])
+        new_process=native_identity(pid,lab)
+        report["new_os_process"]=new_process
         after={"parameters":await collect(call,token),"textures":await raster_snapshot(call,token,lab),
                "rig":await body_reference(call,token,out,lab,"cold-after")}
         save_json(out/"stage12-cold-after.json",after)
