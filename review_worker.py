@@ -8,7 +8,7 @@ def main():
     p.add_argument("--image",type=Path,required=True)
     p.add_argument("--mode",choices=("photo","anime"),required=True)
     a=p.parse_args()
-    r=analyze(a.image.read_bytes(),a.mode,persist=False)
+    r=analyze(a.image.read_bytes(),a.mode,persist=False,diagnostic_folder=a.image.parent)
     from photo_parts import segment
     from review_regions import region_features
     with tempfile.TemporaryDirectory() as d:
