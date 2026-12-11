@@ -33,7 +33,7 @@ internal static class Program
         }
         if (args.Contains("--check-package"))
         {
-            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","ui_jobs.py","job_diagnostics.py","owned_process.py","analysis_task.py","diagnostic_export.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py","tests/roadmap14_acceptance.py"}
+            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","vrm-expression-check.mjs","process_identity.py","ui_jobs.py","job_diagnostics.py","owned_process.py","analysis_task.py","diagnostic_export.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py","tests/roadmap14_acceptance.py"}
                 .All(p=>File.Exists(Path.Combine(AppContext.BaseDirectory,p))) ? 0 : 2;
             return;
         }
