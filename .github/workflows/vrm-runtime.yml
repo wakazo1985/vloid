@@ -22,14 +22,8 @@ jobs:
         run: curl --fail --location --retry 3 'https://raw.githubusercontent.com/pixiv/three-vrm/v3.6.1/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm' -o sample.vrm
       - name: Execute actual VRM runtime test
         run: |
-          set +e
           node vrm-runtime-check.mjs sample.vrm runtime-report.json
-          code=$?
-          set -e
-          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const r=JSON.parse(fs.readFileSync("runtime-report.json"));assert.equal(r.engine,"@pixiv/three-vrm");assert.ok(r.facial);assert.equal(r.facial.version,1);assert.equal(r.facial.required.length,13);assert.equal(r.passed,Number(process.argv[1])===0);assert.ok(r.raw_arm_rotation>.01);assert.ok(r.raw_arm_restored<.001);if(!r.passed)assert.equal(Number(process.argv[1]),4);console.log(JSON.stringify(r.facial,null,2));' "$code"
-          # The constraint/twist sample is not a complete streaming avatar. Its
-          # strict facial acceptance result is recorded separately, never bypassed
-          # for a generated VRM. Synthetic engine fixtures assert positive cases.
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const r=JSON.parse(fs.readFileSync("runtime-report.json"));assert.equal(r.engine,"@pixiv/three-vrm");assert.equal(r.facial.version,1);assert.equal(r.facial.required.length,13);assert.equal(r.facial.passed,true);assert.equal(r.passed,true);console.log(JSON.stringify(r.facial,null,2));'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
