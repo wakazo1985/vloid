@@ -241,3 +241,8 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(exported_control_changes(a,b,options[0])[0]["mesh_key"],"m")
         b["export_inventory"]["meshes"][0]["vertices"]=5
         self.assertEqual(exported_control_changes(a,b,options[0]),[])
+
+    def test_native_target_inventory_no_unconditional_clothing_placeholder(self):
+        from runtime_validation import native_physics_inventory
+        r=native_physics_inventory({"before":{"hair_targets":[],"worn_clothing":[],"accessories":{}}},{"chains":[]})
+        self.assertEqual(r["native_targets"],[])

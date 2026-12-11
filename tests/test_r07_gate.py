@@ -60,3 +60,14 @@ class AdditionalQualityTests(unittest.TestCase):
     def test_self_intersection_is_not_passed(self):
         r=verify_mesh_quality({"status":"new_intersections_observed","errors":[],"pairs":[],"self_intersections":[{"index":1,"new_intersection_samples":2}]})
         self.assertFalse(r["passed"]);self.assertEqual(len(r["failed_self_intersections"]),1)
+
+class NativeBoneCorrespondenceTests(unittest.TestCase):
+    def test_exact_weighted_ancestry_and_ambiguous_names(self):
+        from runtime_validation import compare_native_weighted_bones
+        native={"nodes":[{"id":0,"name":"root","parent":None},{"id":1,"name":"hip","parent":0},{"id":2,"name":"knee","parent":1}],"meshes":[{"bone_nodes":[1,2],"weights":[{"indices":[0,1],"weights":[.5,.5]}]}]}
+        exp={"weighted_bones":[{"name":"hip","key":"h","ancestors":["root"]},{"name":"knee","key":"k","ancestors":["h","root"]}]}
+        self.assertEqual(compare_native_weighted_bones(native,exp)["status"],"observed")
+        exp["weighted_bones"][1]["ancestors"]=["root"]
+        self.assertEqual(compare_native_weighted_bones(native,exp)["status"],"unconfirmed")
+        exp["weighted_bones"].append({"name":"hip","key":"h2","ancestors":[]})
+        self.assertEqual(compare_native_weighted_bones(native,exp)["status"],"unconfirmed")

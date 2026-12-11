@@ -58,7 +58,7 @@ try {
   const jointIdentities=jointObjects.map((j,index)=>({index,key:JSON.stringify([exportPath(j.bone),j.child?exportPath(j.child):null]),name:j.bone.name,child:j.child?.name??null}));
   async function exportInventory(){
    vrm.scene.updateMatrixWorld(true);
-   const rows=[];const objects=[];vrm.scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)objects.push(o);});
+   const rows=[],boneRows=new Map();const objects=[];vrm.scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)objects.push(o);});
    const jointByBone=new Map();
    for(const [index,j] of jointObjects.entries()){const ids=jointByBone.get(j.bone)||[];ids.push(jointIdentities[index].key);jointByBone.set(j.bone,ids);}
    for(const [index,o] of objects.entries()){
@@ -75,10 +75,16 @@ try {
     const used=new Set(),influence=b=>{for(let q=b;q;q=q.parent)for(const key of jointByBone.get(q)||[])used.add(key);};
     influence(o);const weighted=new Set();
     if(w&&ix&&o.skeleton)for(let i=0;i<w.count;i++)for(const k of ['getX','getY','getZ','getW'])if(w[k](i)>1e-6)weighted.add(ix[k](i));
-    for(const i of weighted)influence(o.skeleton.bones[i]);
+    for(const i of weighted){
+     const bone=o.skeleton.bones[i];influence(bone);
+     const key=exportPath(bone);
+     const row=boneRows.get(bone)||{key,name:bone.name,ancestors:[],mesh_indices:[]};
+     if(!row.ancestors.length)for(let q=bone.parent;q&&q!==vrm.scene;q=q.parent)row.ancestors.push(exportPath(q));
+     row.mesh_indices.push(index);boneRows.set(bone,row);
+    }
     rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,rest_world_sha256:worldHash,bones:(o.skeleton?.bones||[]).map(exportPath),joint_keys:[...used].sort()});
    }
-   return {joints:jointIdentities,meshes:rows};
+   return {joints:jointIdentities,meshes:rows,weighted_bones:[...boneRows.values()]};
   }
   const exportedInventory=await exportInventory();
   if(mode==='mapping'){
@@ -123,7 +129,7 @@ try {
 
   const {checkRig}=await import('/rig-check.mjs');
   const {checkSprings}=await import('/spring-check.mjs');
-  const rig=checkRig(vrm,version);
+  const rig=checkRig(vrm,version,gltf.parser.json.extensions?.VRM?.humanoid?.humanBones||[]);
   const {createMeshMonitor}=await import('/mesh-check.mjs');
   const meshMonitor=createMeshMonitor(vrm.scene,[...(vrm.springBoneManager?.joints||[])]);
   vrm.springBoneManager?.reset();vrm.update(0);vrm.scene.updateMatrixWorld(true);

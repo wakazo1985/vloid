@@ -38,7 +38,7 @@ export function inspectSkin(meshes){
  if(!rows.length)failures.push('No skinned meshes');
  return {passed:!failures.length,rows,failures,samples,weightsByBone};
 }
-export function checkRig(vrm,version){
+export function checkRig(vrm,version,legacyLimits=[]){
  const h=vrm.humanoid,scene=vrm.scene,meshes=[];
  scene.traverse(o=>{if(o.isSkinnedMesh)meshes.push(o)});
  const skin=inspectSkin(meshes),failures=[...skin.failures],trials=[];
@@ -77,7 +77,9 @@ export function checkRig(vrm,version){
    const rotation=axesResults.every(t=>t.finite&&t.raw_rotation>.01&&t.raw_restored<.001&&t.vertex_restore_error<1e-5);
    const deformation=refs.length?axesResults.some(t=>t.max_vertex_motion>EPS):null;
    const passed=rotation&&deformation!==false;
-   trials.push({name,required,status:passed?'observed':'failed',weighted_vertex_references:weighted,sampled_vertices:refs.length,coverage:refs.length?'all_affected_vertices':'no_positive_descendant_weights',deformation,axes:axesResults});
+   const limit=legacyLimits.find(x=>x.bone===name);
+   const declared_range=version===0&&limit?{useDefaultValues:limit.useDefaultValues??null,min:limit.min??null,max:limit.max??null,center:limit.center??null,axisLength:limit.axisLength??null,scope:'Unity HumanLimit metadata; not equivalent to normalized three-vrm rotation axes'}:{scope:'No declared anatomical range in VRM1 or missing legacy limit'};
+   trials.push({name,required,status:!passed?'failed':refs.length?'observed':'bone_only_no_weighted_vertices',declared_range,weighted_vertex_references:weighted,sampled_vertices:refs.length,coverage:refs.length?'all_affected_vertices':'no_positive_descendant_weights',deformation,axes:axesResults});
    if(!passed)failures.push('Bone motion/restore failed: '+name);
   }
   const all=meshes.flatMap(mesh=>Array.from({length:mesh.geometry.attributes.position.count},(_,index)=>({mesh,index})));
@@ -100,6 +102,6 @@ export function checkRig(vrm,version){
    if(invalid||maxRestore>1e-5)failures.push('Combined pose failed: '+label);
   }
  }finally{h.setNormalizedPose(pose);refresh();}
- return {version,required:requiredNames,trials,combined,skin:{passed:skin.passed,meshes:skin.rows,failures:skin.failures},failures,passed:failures.length===0,
+ return {version,required:requiredNames,trials,combined,unweighted_required:trials.filter(t=>t.required&&t.status==='bone_only_no_weighted_vertices').map(t=>t.name),skin:{passed:skin.passed,meshes:skin.rows,failures:skin.failures},failures,passed:failures.length===0,
   scope:'All imported humanoid bones rotated individually on three axes; skin weights and all affected vertex positions checked, combined poses cover all skinned vertices. Unweighted bones are explicitly identified. Anatomical joint limits and visual quality are not certified.'};
 }

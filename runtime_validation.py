@@ -26,6 +26,8 @@ def verify_rig_evidence(report,version,declared_chains):
     spring=report.get("spring",{})
     if rig.get("version")!=version or rig.get("passed") is not True or rig.get("skin",{}).get("passed") is not True or rig.get("failures")!=[]:
         raise RuntimeError("Humanoid or skin validation failed")
+    if rig.get("unweighted_required"):
+        raise RuntimeError("Required humanoid bone has no descendant skin-weight evidence: "+str(rig["unweighted_required"]))
     if spring.get("version")!=version or spring.get("structure_passed") is not True or spring.get("failures")!=[]:
         raise RuntimeError("Spring structure validation failed")
     chains=spring.get("chains",[])
@@ -69,13 +71,52 @@ def native_physics_inventory(native,spring,exported_targets=None):
         for gid in entry["groups"]:
             count=entry["parameters"].get(f"hair_bones/{gid}/BoneCount")
             targets.append({"kind":"hair","category":category,"id":gid,"bone_count":count,"status":"unmapped"})
-    for group in before.get("hair",[]):
-        targets.append({"kind":"hair_geometry","native":group,"status":"unmapped"})
+    if "hair_targets" in before:
+        for group in before["hair_targets"]:
+            targets.append({"kind":"hair_geometry","id":group["scope"],"category":group["category"],"native":group,"status":"unmapped"})
+    else:
+        for group in before.get("hair",[]):targets.append({"kind":"hair_geometry","native":group,"status":"unmapped"})
     for ident,params in before.get("accessories",{}).items():
         targets.append({"kind":"accessory","id":ident,"parameters":params,"status":"unclassified"})
-    targets.append({"kind":"clothing","group_counts":before.get("group_counts",{}),"status":"unclassified"})
+    if "worn_clothing" in before:
+        for item in before["worn_clothing"]:targets.append({"kind":"clothing_item","id":item["id"],"native_type":item["type"],"status":"unclassified"})
+    elif before.get("group_counts"):
+        targets.append({"kind":"clothing_inventory_unknown","group_counts":before["group_counts"],"status":"unclassified"})
     return {"status":"unconfirmed","native_targets":targets,"exported_chains":spring.get("chains",[]),
             "static_exemptions":[],"exported_target_associations":exported_targets or {},"reason":"Native-to-export identity and mesh collision evidence required"}
+
+def compare_native_weighted_bones(native,export):
+    nodes={n["id"]:n for n in native.get("nodes",[])}
+    weighted=set()
+    for mesh in native.get("meshes",[]):
+        for row in mesh.get("weights",[]):
+            for i,w in zip(row["indices"],row["weights"]):
+                if w>1e-6:weighted.add(mesh["bone_nodes"][i])
+    runtime=export.get("weighted_bones",[])
+    rows=[];matched={}
+    for ident in sorted(weighted):
+        node=nodes.get(ident)
+        if not node:raise RuntimeError("Native weighted bone missing from snapshot")
+        candidates=[r for r in runtime if r["name"]==node["name"]]
+        native_names=[n for n in nodes.values() if n["name"]==node["name"] and n["id"] in weighted]
+        row={"native_id":ident,"native_name":node["name"],"status":"unmatched"}
+        if len(candidates)==1 and len(native_names)==1:
+            matched[ident]=candidates[0];row.update(status="name_and_weight_observed",export_key=candidates[0]["key"])
+        elif candidates:row["status"]="ambiguous"
+        rows.append(row)
+    for row in rows:
+        ident=row["native_id"]
+        if ident not in matched:continue
+        parent=nodes[ident].get("parent")
+        visited=set()
+        while parent is not None and parent not in matched:
+            if parent in visited or parent not in nodes:raise RuntimeError("Invalid native bone ancestry")
+            visited.add(parent);parent=nodes[parent].get("parent")
+        if parent is not None and matched[parent]["key"] not in matched[ident]["ancestors"]:
+            row["status"]="ancestry_mismatch"
+        else:row["status"]="weighted_hierarchy_observed"
+    return {"status":"observed" if rows and all(r["status"]=="weighted_hierarchy_observed" for r in rows) else "unconfirmed","bones":rows,
+            "scope":"Unique exact native body bone names, positive skin influence and matched ancestor relationships; not complete hair/accessory identity or bind-pose equivalence"}
 
 def _verify_vrm_runtime(root,out,export_report,env):
     root=Path(root);out=Path(out)
@@ -96,6 +137,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
         raise RuntimeError("Required facial expressions or lookAt failed")
     r["rig_acceptance"]=verify_rig_evidence(r,export_report["vrm_version_requested"],export_report["inspection"]["spring_bone"]["chains"])
     native=json.loads((out/"stage12-validation.json").read_text(encoding="utf8"))
+    r["native_body_correspondence"]=compare_native_weighted_bones(json.loads((out/"stage12-rig-before.json").read_text(encoding="utf8")),r.get("export_inventory",{}))
     r["native_physics_inventory"]=native_physics_inventory(native,r["spring"],r.get("spring_targets"))
     trial_path=out/"stage11-physics-trials"/"report.json"
     if trial_path.is_file():
@@ -113,17 +155,17 @@ def _verify_vrm_runtime(root,out,export_report,env):
         final_export=r.get("export_inventory",{})
         joint_by_key={x["key"]:x for x in final_export.get("joints",[])}
         mesh_by_key={x["key"]:x for x in final_export.get("meshes",[])}
-        for item in trial.get("worn_targets",[]):
-            if item["kind"]=="clothing":r["native_physics_inventory"]["native_targets"].append({"kind":"clothing_item","id":item["id"],"native_type":item["native_type"],"status":"unclassified"})
         for target in r["native_physics_inventory"]["native_targets"]:
             kind=target["kind"]
-            if kind in ("clothing_item","accessory"):
+            if kind in ("clothing_item","accessory","hair_geometry") and "id" in target:
                 item=item_map.get(("clothing" if kind=="clothing_item" else kind,target["id"]))
                 if item and item.get("restored_export_verified") and item.get("status") in ("observed_removed_target","static_export_evidence"):
                     if all(k in joint_by_key for k in item["joint_keys"]) and item["mesh_keys"] and all(k in mesh_by_key for k in item["mesh_keys"]):
                         target["status"]="observed_control_response" if item["joint_keys"] else "static_export_evidence"
                         target["runtime_joints"]=[joint_by_key[k]["index"] for k in item["joint_keys"]]
                         target["runtime_meshes"]=[mesh_by_key[k]["index"] for k in item["mesh_keys"]]
+                        if not item["joint_keys"]:
+                            target["static_evidence"]={"reason":"Exact native target removal eliminated only non-spring-influenced geometry; all remaining export identities and checkpoint restoration verified","intent":"not_established"}
             if kind!="hair":continue
             g=groups.get((target["category"],target["id"]))
             if not g or g.get("status")!="observed_control_response" or not g.get("restored_export_verified"):continue
@@ -139,7 +181,14 @@ def _verify_vrm_runtime(root,out,export_report,env):
     # Persist and explicitly distinguish coverage from structural engine success.
     inventory=r["native_physics_inventory"]
     inventory["unresolved_targets"]=[x for x in inventory["native_targets"] if x.get("status") not in ("observed_control_response","static_verified")]
-    r["r07_coverage"]={"status":"unconfirmed" if inventory["unresolved_targets"] or r["spring"].get("collision_status")=="coverage_incomplete" or r.get("spring_targets",{}).get("status")=="unassociated_joints_present" else "observed",
+    no_collider=[]
+    for j in r["spring"].get("joints",[]):
+        if j.get("collision_status")!="no_colliders":continue
+        affected=next((x["meshes"] for x in r.get("spring_targets",{}).get("joint_targets",[]) if x["index"]==j["index"]),[])
+        no_collider.append({"index":j["index"],"affected_meshes":[m["index"] for m in affected],"status":"unconfirmed",
+            "reason":"Collider groups are optional in VRM; mesh-level proof and intended coverage still required"})
+    r["r07_coverage"]={"status":"unconfirmed" if inventory["unresolved_targets"] or no_collider or r.get("spring_targets",{}).get("status")=="unassociated_joints_present" or r["native_body_correspondence"]["status"]!="observed" else "observed",
+        "collider_absence":no_collider,
         "unresolved_target_count":len(inventory["unresolved_targets"]),
         "collider_status":r["spring"].get("collision_status"),
         "full_mesh_collision_certification":"unconfirmed"}

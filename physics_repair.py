@@ -8,7 +8,7 @@ from face_body_fit import payload,equal_value,save_json,number,list_domain
 from outfit_fit import scoped_parameters
 from native_output import check_file,digest,check_vroid
 from runtime_validation import verify_collider_quality,verify_mesh_quality
-from native_validation import collect,same
+from native_validation import collect,same,native_hair_targets,CLOTHING_TYPES
 
 def quality(report):
     if report.get("passed") is not True or report.get("rig",{}).get("passed") is not True:
@@ -168,8 +168,6 @@ async def map_hair_targets(initial,options,apply,measure,restore,record):
         if overlap:row["status"]="shared_or_ambiguous_control_response"
     return {"status":"all_hair_controls_observed" if all(r["status"]=="observed_control_response" for r in result) else "incomplete",
             "groups":result,"scope":"Reversible isolated native stiffness probes; not proof of every native mesh or static exemption"}
-
-CLOTHING_TYPES={"TransferableGroupType.N00.Level1."+x for x in ("Tops","Bottoms","Onepiece","Shoes","Socks","InnerTop","InnerBottom","ClothingSet","AccessoryArm","AccessoryNeck")}
 
 def export_identity(report):
     inventory=report.get("export_inventory",{})
@@ -436,6 +434,16 @@ async def repair_native_physics(call,root,out,lab,env,version):
         targets=[{"kind":"clothing","id":g["id"],"native_type":g["type"],"removable":g.get("removable") is True}
                  for g in worn if g.get("active_leaf") is True and g["type"] in CLOTHING_TYPES]
         targets.extend({"kind":"accessory","id":k,"removable":True} for k in sorted(final_state.get("accessories",{})))
+        # Upstream hairNodeId joins TransferableId/HairGroupId. Only a unique
+        # root UI node whose exact ID equals the enumerated geometry scope
+        # is authorized for a temporary diagnostic removal.
+        roots={}
+        for cat in sorted({g["category"] for g in final_state.get("hair_targets",[])}):
+            r=payload(await call("list_hair_nodes",{"category":cat}))
+            if r.get("model_token")!=token:raise RuntimeError("Hair node inventory model mismatch")
+            roots[cat]=[n["id"] for n in r["nodes"] if n.get("parent") is None]
+        for g in final_state.get("hair_targets",[]):
+            targets.append({"kind":"hair_geometry","id":g["scope"],"category":g["category"],"transferable_id":g.get("transferable_id"),"removable":roots[g["category"]].count(g["scope"])==1})
         receipt["worn_targets"]=targets
         if targets:
             checkpoint="physics-checkpoint-"+uuid.uuid4().hex+".vroid";cp=lab/"saves"/checkpoint
@@ -452,6 +460,12 @@ async def repair_native_physics(call,root,out,lab,env,version):
                         raise RuntimeError("Exact clothing removal not confirmed")
                     after={g["id"] for g in await inventory(call,token)}
                     if target["id"] in after or after-group_ids:raise RuntimeError("Unexpected native group changes during probe")
+                elif target["kind"]=="hair_geometry":
+                    r=payload(await call("edit_hair_structure",{"expected_model":token,"category":target["category"],"action":"remove","node_id":target["id"]}))
+                    if r.get("model_token")!=token or r.get("settled") is not True:raise RuntimeError("Hair geometry removal unconfirmed")
+                    after={g["scope"] for g in await native_hair_targets(call,token)}
+                    if after!={g["scope"] for g in final_state["hair_targets"]}-{target["id"]}:
+                        raise RuntimeError("Unexpected hair geometry removal")
                 else:
                     r=payload(await call("edit_accessories",{"expected_model":token,"action":"remove","instance_id":target["id"]}))
                     if r.get("model_token")!=token:raise RuntimeError("Accessory removal identity differs")

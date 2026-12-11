@@ -6,11 +6,11 @@
 |---|---|---|
 | 07-01 | 全頂点変形 | implemented |
 | 07-02 | 複合関節 | implemented |
-| 07-03 | 可動範囲と変形破綻 | open |
-| 07-04 | 未割当ウェイト | partial |
-| 07-05 | ネイティブ骨格照合 | open |
+| 07-03 | 可動範囲と変形破綻 | partial |
+| 07-04 | 未割当ウェイト | implemented |
+| 07-05 | ネイティブ骨格照合 | native_unverified |
 | 07-06 | 髪SpringBone個別照合 | native_unverified |
-| 07-07 | 髪メッシュ所有関係 | partial |
+| 07-07 | 髪メッシュ所有関係 | native_unverified |
 | 07-08 | 衣装個別照合 | native_unverified |
 | 07-09 | 装飾個別照合 | native_unverified |
 | 07-10 | 静的対象の除外根拠 | partial |
