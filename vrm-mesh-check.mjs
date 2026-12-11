@@ -71,12 +71,17 @@ export function createMeshMonitor(scene,joints){
   try{
    for(const i of required){
     let item=cache.get(i);
+    // StaticGeometryGenerator's diff cache does not track every morph or
+    // external skeleton update. Generate fresh posed positions every sample.
+    meshes[i].skeleton?.update();
+    const generator=new StaticGeometryGenerator(meshes[i]);
+    generator.attributes=['position'];generator.useGroups=false;generator.applyWorldTransforms=true;
     if(!item){
-     const generator=new StaticGeometryGenerator(meshes[i]);
-     generator.attributes=['position'];generator.useGroups=false;generator.applyWorldTransforms=true;
      const g=generator.generate(),topo=topology(g),bvh=new MeshBVH(g,{indirect:true});
-     item={generator,g,topo,bvh};cache.set(i,item);
-    }else{item.generator.generate(item.g);item.bvh.refit();}
+     g.computeBoundingBox();item={g,topo,bvh};cache.set(i,item);
+    }else{
+     generator.generate(item.g);item.g.computeBoundingBox();item.bvh.refit();
+    }
    }
    for(const p of pairs){
     const a=geometries.get(p.a),b=geometries.get(p.b);

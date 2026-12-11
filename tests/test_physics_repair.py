@@ -194,3 +194,11 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         async def measure(i):return report(True)
         r=await cumulative_trials(report(False),[1,2],apply,measure,restore,lambda x:None,deadline=time.monotonic()-1)
         self.assertEqual(r["status"],"budget_exhausted");self.assertEqual(state,[])
+
+    def test_self_intersection_cannot_worsen_while_collider_improves(self):
+        a,b=report(False),report(False)
+        a["spring"]["joints"][0].update(max_penetration=.006,penetrating_samples=2,collision_samples=10)
+        b["spring"]["joints"][0].update(max_penetration=.003,penetrating_samples=1,collision_samples=10)
+        a["mesh_intersections"]["self_intersections"]=[{"index":0,"samples":28,"new_intersection_samples":0,"neutral":False}]
+        b["mesh_intersections"]["self_intersections"]=[{"index":0,"samples":28,"new_intersection_samples":1,"neutral":False}]
+        self.assertFalse(improves(a,b))

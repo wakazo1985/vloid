@@ -205,6 +205,12 @@ def fault_metrics(report):
         if type(count)!=int or type(samples)!=int or not 0<=count<=samples:
             raise RuntimeError("Invalid mesh metrics")
         pairs[k]=(count,samples,p.get("neutral"))
+    for p in report["mesh_intersections"].get("self_intersections",[]):
+        k=("self",p["index"])
+        if k in pairs:raise RuntimeError("Duplicate self-intersection mesh")
+        count,samples=p["new_intersection_samples"],p["samples"]
+        if type(count)!=int or type(samples)!=int or not 0<=count<=samples:raise RuntimeError("Invalid self-intersection metrics")
+        pairs[k]=(count,samples,p.get("neutral"))
     return joints,pairs
 
 def improves(current,trial):
@@ -311,6 +317,7 @@ async def repair_native_physics(call,root,out,lab,env,version):
         if not any(x["id"]==option["id"] and native_value_equal(x.get("value"),value) for x in after):raise RuntimeError("Physics native readback differs")
         native_params(expected,option)[option["id"]]=value
         same(expected,await collect(call,token),"physics_after_"+key)
+    accepted_options=[]
     try:
         initial=await measure(0)
         same(baseline,await collect(call,token),"physics_baseline_export")
@@ -324,6 +331,7 @@ async def repair_native_physics(call,root,out,lab,env,version):
         receipt["candidate_count"]=len(options)
         result=await cumulative_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record,deadline=time.monotonic()+900)
         receipt["result"]=result;receipt["status"]=result["status"]
+        accepted_options=result["options"].copy()
         final_expected=copy.deepcopy(baseline)
         for option in result["options"]:
             final_expected=expected_native_state(final_expected,option,"new")
@@ -344,5 +352,15 @@ async def repair_native_physics(call,root,out,lab,env,version):
     except Exception as exc:
         receipt["error"]=repr(exc)
         if receipt["status"] not in ("unresolved","budget_exhausted"):receipt["status"]="failed"
+        # A later failed mapping or repeat export invalidates the whole
+        # correction transaction, not only the most recent mapping write.
+        rollback_errors=[]
+        for option in reversed(accepted_options):
+            try:await write(option,"old")
+            except Exception as error:rollback_errors.append({"option":option,"error":repr(error)})
+        if accepted_options:
+            try:same(baseline,await collect(call,token),"physics_failed_transaction_restore")
+            except Exception as error:rollback_errors.append({"error":repr(error)})
+            receipt["late_failure_rollback"]={"status":"failed" if rollback_errors else "restored","errors":rollback_errors}
         raise
     finally:persist()
