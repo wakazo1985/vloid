@@ -17,3 +17,9 @@
 - vrm-runtime-check.mjs: Three.js WebGLRendererで全必須表情および中立前後を同じ正面カメラで512×512 PNGに保存し、stage12-face-evidenceに格納。VRM0.xは-Z、1.0は+Z方向から撮影。顔画像の出力有無、名前、個数、ハッシュ、寸法をruntime_validation.pyで検証し、不足時に公開しない。画像が生成されたことは目視での表情品質の確認とは異なる。画像はローカルに保存する。通常の診断ZIPでは画像を除外する既存仕様を維持。
 - 公開資料: https://threejs.org/docs/pages/Mesh.html ; https://vrm.dev/api/coordinate/ ; https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/agent/parameters.js 。
 - 48803207932と全体回帰48803208149は成功。presetの欠落/重複試験を含む48803925358はWindows/Ubuntu成功。公開VRM1実読み込み・10件のthree-vrmテスト・顔PNG15枚の厳格ゲート48804677461成功。目の位置判定3/3、口の推定判定0/5は48804123164のログ参照。最新Python契約検査48804746022、全体回帰48804745884、GUIビルド48804639801は確認時点で未確定。生成モデルにおける顔部位の正確な動作、カメラ・マイク実機、VRM0実ファイルの検証は未完了。R06は未完了。
+
+## 第三段階：描画画像のランドマーク計測
+- 既存 MediaPipe 0.10.21 の Face Landmarker と setup.ps1 で取得済みの face_landmarker.task (float16/1) を使い、顔レンダリングを入力として実際の検出点を取得する。新しい認識エンジンは作らない。公式トポロジー https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/python/solutions/face_mesh_connections.py の内唇13/14・口角61/291・左右眼386/374,159/145・眼外側33/263を参照。
+- face_landmark_validation.py: 478点、画像内座標、眼間距離20px以上、単一顔を測定条件とし、眼間距離で正規化した口の開閉・横幅と左右まぶた開閉を計測。neutral-repeatとの差から測定誤差を見積もり、3倍の誤差または0.005（暫定測定下限）の大きい方を閾値とする。0.005は検証済みの認識精度ではない。左右の閉眼を区別し、5母音個別・中立復元を記録。未検出を成功扱いしない。描画が1.0では16枚、0.xでは15枚になる。
+- runtime_validation.py: 既存Pythonランタイムで上記計測を実行。stage12-face-landmarks.json に全フレームの計測と画像ハッシュを保存し、runtimeレポートへ計測の状態・レポートハッシュ・解剖学的目視確認が必要な旨を追記。画像の数とハッシュを照合する。画像・検出モデルの不具合はエラーとして記録。検出不能/未確認は顔の部位の合格とはしないが、写真向け検出器のアニメ調モデルへの限界のため構造・ランタイムの合否とは区別する。GUIの説明もこれを明示。
+- 48804746022・48804745884・48804639801は成功。前段の全体回帰とWindows/Ubuntu契約試験を確認。neutral-repeatを含む証跡ファイル契約試験48805346680も両OS成功。ランドマーク比較5件と公開VRM1の実レンダーに対する検出試験は48805439267で実行中。認識結果が未確定なのでR06は未完了。口の幾何学的推定の不合格はそのまま記録。生成側の実VRoid定義・部位目視・実トラッキングは未実施。
