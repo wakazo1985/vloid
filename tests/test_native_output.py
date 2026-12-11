@@ -5,7 +5,7 @@ from native_output import export_pair,digest,check_vroid,publish_pair
 from review_fit import VIEWS
 
 class NativeOutputTests(unittest.TestCase):
-    def flow(self,wrong_hash=False,bad_inspection=False,existing=False):
+    def flow(self,wrong_hash=False,bad_inspection=False,existing=False,version=1):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);lab=root/"lab";out=root/"job";out.mkdir()
             (lab/"saves").mkdir(parents=True);(lab/"reviews").mkdir()
@@ -24,24 +24,26 @@ class NativeOutputTests(unittest.TestCase):
                     with zipfile.ZipFile(p,"w") as z:z.writestr("model",b"fixture model bytes"*20)
                     return {**b,"path":str(p),"bytes":p.stat().st_size,"sha256":"wrong" if wrong_hash else digest(p),"attached_copy":False}
                 if name=="export_vrm":
+                    self.assertEqual(args["version"],version)
                     p=lab/"saves"/args["filename"];p.write_bytes(b"fixture, not a real VRM"*20)
-                    return {**b,"path":str(p),"bytes":p.stat().st_size,"sha256":digest(p),"exported":True,"left_export_screen":True,"self_contained":True,"format":"VRM1"}
+                    return {**b,"path":str(p),"bytes":p.stat().st_size,"sha256":digest(p),"exported":True,"left_export_screen":True,"self_contained":True,"format":"VRM1" if version==1 else "VRM0"}
                 raise AssertionError(name)
             def inspect(p,allow):
                 self.assertTrue(allow)
-                return {"ok":not bad_inspection,"findings":[],"sha256":digest(p),"size_bytes":p.stat().st_size,"vrm_version":"1.0","title":"job","meshes":1,"skins":1,"nodes":1,"materials":1,"images":1,"humanoid":{"missing_required":[],"invalid_references":[]},"expressions":{"preset":["happy"],"custom":[]}}
+                return {"ok":not bad_inspection,"findings":[],"sha256":digest(p),"size_bytes":p.stat().st_size,"vrm_version":"1.0" if version==1 else "0.0","title":"job","meshes":1,"skins":1,"nodes":1,"materials":1,"images":1,"humanoid":{"missing_required":[],"invalid_references":[]},"expressions":{"preset":["happy"],"custom":[]}}
             if wrong_hash or bad_inspection or existing:
-                with self.assertRaises(RuntimeError):asyncio.run(export_pair(call,out,lab,inspect))
+                with self.assertRaises(RuntimeError):asyncio.run(export_pair(call,out,lab,inspect,version=version))
                 self.assertFalse((out/"job.vroid").exists())
                 if existing:self.assertEqual((out/"job.vrm").read_bytes(),b"keep")
                 else:self.assertFalse((out/"job.vrm").exists())
             else:
-                r=asyncio.run(export_pair(call,out,lab,inspect))
+                r=asyncio.run(export_pair(call,out,lab,inspect,version=version))
                 self.assertEqual(r["status"],"native_pair_verified")
                 self.assertEqual(set(r["published"]),{"job.vroid","job.vrm"})
                 for p in r["files"]:self.assertEqual(digest(out/p["filename"]),p["sha256"])
             return calls
     def test_pair(self):self.assertIn("export_vrm",self.flow())
+    def test_pair_vrm0(self):self.assertIn("export_vrm",self.flow(version=0))
     def test_wrong_hash(self):self.assertNotIn("export_vrm",self.flow(wrong_hash=True))
     def test_inspection_failure(self):self.assertIn("export_vrm",self.flow(bad_inspection=True))
     def test_existing(self):self.assertNotIn("save_as",self.flow(existing=True))
