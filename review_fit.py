@@ -143,7 +143,7 @@ def proposer(host,model,reference):
             {"domain":domain,"controls":list(rows.values()),"ratio_errors":errors})
     return run
 
-async def correct(call,propose,detector,reference,out,lab):
+async def correct(call,propose,detector,reference,out,lab,rounds=1):
     out=Path(out);report={"status":"incomplete","trials":[],"limitations":["Landmark-distance proxy, not likeness percentage. Detectors are not validated for all avatar styles. Hair, clothing, colors and UV correction are not yet included."]}
     def persist():save_json(out/"stage10-correction.json",report)
     persist()
@@ -161,21 +161,25 @@ async def correct(call,propose,detector,reference,out,lab):
         noise={d:(score(observed[d],repeated[d],keys[d]) or 0) for d in keys}
         report.update(initial_errors=errors.copy(),repeat_noise=noise,feature_keys=keys)
         current_files=repeat_files;accepted=0
-        for domain in ("face","body"):
-            trial={"domain":domain,"before":errors.copy()};report["trials"].append(trial);persist()
+        if type(rounds)!=int or not 1<=rounds<=3:raise ValueError("Invalid review rounds")
+        stopped=set()
+        for round_index,domain in ((i,d) for i in range(rounds) for d in ("face","body")):
+            if domain in stopped:continue
+            tag=f"{domain}-{round_index+1}"
+            trial={"domain":domain,"round":round_index+1,"before":errors.copy()};report["trials"].append(trial);persist()
             if errors[domain] is None:
-                trial.update(status="skipped",reason="Insufficient common visible landmarks");continue
+                trial.update(status="skipped",reason="Insufficient common visible landmarks");stopped.add(domain);continue
             await status(call,token)
             rows=candidates(domain,await list_domain(call,domain,token))
             plan=await asyncio.to_thread(propose,domain,rows,current_files["front" if domain=="face" else "full_front"],errors.copy())
             trial["plan"]=plan
             changes=bounded_plan(plan,rows,domain)
-            if not changes:trial.update(status="skipped",reason="No suitable correction proposed");continue
+            if not changes:trial.update(status="skipped",reason="No suitable correction proposed");stopped.add(domain);continue
             before=await snapshot(call,token)
             inverse=[{"id":c["id"],"value":before[domain][c["id"]]} for c in changes]
             trial["write"]=await write(call,token,domain,changes);persist()
             assert_snapshot(before,await snapshot(call,token),domain,changes)
-            after,after_files=await capture(call,token,lab,out,domain+"-trial",baseline["capture_id"])
+            after,after_files=await capture(call,token,lab,out,tag+"-trial",baseline["capture_id"])
             actual=await measure(detector,after_files,mode,source)
             new={d:score(source[d],actual[d],keys[d]) for d in keys};trial["after"]=new
             if decision(errors,new,domain,noise):
@@ -183,13 +187,13 @@ async def correct(call,propose,detector,reference,out,lab):
             else:
                 trial["restore"]=await write(call,token,domain,inverse)
                 assert_snapshot(before,await snapshot(call,token))
-                _,restored_files=await capture(call,token,lab,out,domain+"-restored",baseline["capture_id"])
+                _,restored_files=await capture(call,token,lab,out,tag+"-restored",baseline["capture_id"])
                 restored=await measure(detector,restored_files,mode,source)
                 for d in errors:
                     val=score(source[d],restored[d],keys[d])
                     if errors[d] is not None and (val is None or abs(val-errors[d])>max(.004,3*noise[d])):
                         raise RuntimeError("Restored render differs beyond repeat tolerance")
-                trial["status"]="rejected_restored";current_files=restored_files
+                trial["status"]="rejected_restored";current_files=restored_files;stopped.add(domain)
             await status(call,token)
             if type_counts(await inventory(call,token))!=groups or await hair_geometry(call,token)!=hair:
                 raise RuntimeError("Correction changed assembled group/hair statistics")
