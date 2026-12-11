@@ -1,0 +1,34 @@
+name: R02 durable diagnostics
+on:
+  push:
+    paths: ['job_diagnostics.py','ui_jobs.py','app.py','reference_pipeline.py','auto_generate.py','face_body_fit.py','launcher/**','tests/test_r02_durable.py','tests/test_ui_jobs.py','.github/workflows/r02-diagnostics.yml']
+  workflow_dispatch:
+jobs:
+  python:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q .
+      - run: python -m unittest discover -s tests -p 'test_r02_durable.py' -v
+      - run: python -m unittest discover -s tests -p 'test_ui_jobs.py' -v
+      - run: python -m unittest discover -s tests -p 'test_acceptance14.py' -v
+      - run: python -m unittest discover -s tests -p 'test_face_body_fit.py' -v
+  launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet publish launcher/VLOID.csproj -c Release -o dist/check
+      - name: Real Windows log write failure self-test
+        shell: pwsh
+        run: |
+          $p=Start-Process -FilePath ./dist/check/VLOID.exe -ArgumentList '--check-log-write' -Wait -PassThru
+          exit $p.ExitCode
