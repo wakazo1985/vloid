@@ -1,0 +1,48 @@
+"""Validate every MCP request against the actual session's published input schema."""
+import json,time
+from pathlib import Path
+
+class CheckedSession:
+    def __init__(self,call,tools,catalog,log):
+        from jsonschema import validators
+        self.call=call;self.log=Path(log);self.schemas={}
+        self.catalog={r["name"]:r for r in catalog["tools"]}
+        for tool in tools:
+            name=tool.name
+            if name in self.schemas:raise RuntimeError("Duplicate MCP tool: "+name)
+            schema=tool.model_dump(by_alias=True).get("inputSchema")
+            if not isinstance(schema,dict):raise RuntimeError("Missing MCP input schema: "+name)
+            validator=validators.validator_for(schema)
+            validator.check_schema(schema)
+            self.schemas[name]=validator(schema)
+        missing=set(self.catalog)-set(self.schemas)
+        if missing:raise RuntimeError("Pinned MCP tools missing: "+", ".join(sorted(missing)))
+    @classmethod
+    async def connect(cls,toolset,root,log):
+        catalog=json.loads((Path(root)/"docs/03-tool-catalog.json").read_text(encoding="utf8"))
+        return cls(toolset.direct_call_tool,await toolset.list_tools(),catalog,log)
+    def record(self,entry):
+        with self.log.open("a",encoding="utf8") as f:f.write(json.dumps(entry,ensure_ascii=False,allow_nan=False)+"\n")
+    async def __call__(self,name,args):
+        start=time.monotonic()
+        entry={"tool":name,"keys":sorted(args) if isinstance(args,dict) and all(isinstance(k,str) for k in args) else [],"status":"rejected"}
+        try:
+            if name not in self.catalog or name not in self.schemas:raise ValueError("Unknown MCP tool")
+            if not isinstance(args,dict) or not all(isinstance(k,str) for k in args):raise ValueError("Invalid argument object")
+            pinned=self.catalog[name]["parameters"]
+            unknown=set(args)-{p["name"] for p in pinned}
+            missing={p["name"] for p in pinned if p["required"]}-set(args)
+            if unknown or missing:raise ValueError("MCP arguments differ from pinned catalog: missing="+str(sorted(missing))+" unknown="+str(sorted(unknown)))
+            # Reject non-JSON numbers and objects before passing to the SDK.
+            json.dumps(args,allow_nan=False)
+            self.schemas[name].validate(args)
+        except Exception as exc:
+            entry["error_type"]=type(exc).__name__;self.record(entry);raise
+        entry["status"]="sent";self.record(entry)
+        try:
+            result=await self.call(name,args)
+        except BaseException as exc:
+            self.record({**entry,"status":"failed","error_type":type(exc).__name__,"seconds":round(time.monotonic()-start,3)})
+            raise
+        self.record({**entry,"status":"returned","seconds":round(time.monotonic()-start,3)})
+        return result
