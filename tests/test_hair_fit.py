@@ -2,7 +2,7 @@ import asyncio,io,tempfile,unittest
 from pathlib import Path
 from types import SimpleNamespace
 from PIL import Image
-from hair_fit import validate_edits,validate_shortlist,fit_hair
+from hair_fit import validate_edits,validate_shortlist,fit_hair,clear_hair
 
 class HairTests(unittest.TestCase):
     def test_unknown_preset(self):
@@ -41,7 +41,7 @@ class HairTests(unittest.TestCase):
                 if name=="list_hair_bone_groups":return {**base,"groups":[{"id":"b"}]}
                 raise AssertionError(name)
             def propose(kind,context,image=None):
-                return {"shortlist":{"ids":["p"],"note":""},"select":{"id":"p","note":""},
+                return {"style":{"style":"hair","note":""},"shortlist":{"ids":["p"],"note":""},"select":{"id":"p","note":""},
                         "edit":{"scales":[],"draw":[{"anchor_id":"HairFront/s","points":[[0,0,0],[0,.12,0]],"width":.03,"thickness":.02}],"note":""},
                         "color":{"rgba":[.3,.2,.1,0],"note":""},
                         "detail":{"procedural":[],"clone":[],"new_guides":[],"note":""},
@@ -51,4 +51,30 @@ class HairTests(unittest.TestCase):
             self.assertEqual(report["custom_geometry_edits"],1)
             self.assertEqual(state["color"],[.3,.2,.1,1])
             self.assertIn("generate_hair_bones",calls)
+    def test_bald_exact_group_only(self):
+        state=[{"id":"hair","type":"TransferableGroupType.N00.Level1.HairFront","active":True,"removable":True},
+               {"id":"face","type":"TransferableGroupType.N00.Level1.FaceSkin","active":True,"removable":True}]
+        async def call(name,args):
+            base={"model_token":"t"}
+            if name=="list_groups":return {**base,"membership_complete":True,"groups":list(state)}
+            if name=="remove_items":
+                self.assertEqual(args["group"],"hair")
+                state[:]=[g for g in state if g["id"]!="hair"]
+                return {**base,"ok":True,"outcomes":[{"group_id":"hair","removed":True}]}
+            if name=="list_hair_groups":return {**base,"groups":[]}
+            raise AssertionError(name)
+        r=asyncio.run(clear_hair(call,"t",lambda *a:None))
+        self.assertEqual(r["style"],"bald")
+        self.assertEqual([g["id"] for g in state],["face"])
+    def test_bald_refuse_mandatory(self):
+        async def call(name,args):
+            self.assertEqual(name,"list_groups")
+            return {"model_token":"t","membership_complete":True,"groups":[{"id":"base","type":"TransferableGroupType.N00.Level1.BaseHair","active":True,"removable":False}]}
+        with self.assertRaisesRegex(RuntimeError,"removable"):
+            asyncio.run(clear_hair(call,"t",lambda *a:None))
+    def test_bald_already_empty(self):
+        async def call(name,args):
+            self.assertIn(name,("list_groups","list_hair_groups"))
+            return {"model_token":"t","membership_complete":True,"groups":[]}
+        self.assertEqual(asyncio.run(clear_hair(call,"t",lambda *a:None))["groups"],0)
 if __name__=="__main__":unittest.main()
