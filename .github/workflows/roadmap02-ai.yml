@@ -1,0 +1,34 @@
+name: Roadmap 02 - local visual tool calling
+on:
+  push:
+    paths:
+      - 'tests/roadmap02_local_ai.py'
+      - '.github/workflows/roadmap02-ai.yml'
+  workflow_dispatch:
+jobs:
+  local-visual-agent:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare portable base runtime
+        shell: powershell
+        run: ./setup.ps1
+      - name: Prepare actual Ollama and Qwen model
+        shell: powershell
+        run: ./setup-ai.ps1
+      - name: Real vision plus tool invocation
+        shell: powershell
+        run: |
+          & ./runtime/ai-venv/Scripts/python.exe tests/roadmap02_local_ai.py
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roadmap02-local-ai
+          path: |
+            output/roadmap02/local-ai-results.json
+            logs/ollama.log
+          if-no-files-found: warn
