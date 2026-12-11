@@ -301,3 +301,95 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         pair={"a":0,"b":1,"samples":28,"new_intersection_samples":0,"neutral":True,"proper_crossing_samples":0}
         a["mesh_intersections"]["pairs"]=[pair];b["mesh_intersections"]["pairs"]=[{**pair,"proper_crossing_samples":1}]
         self.assertFalse(improves(a,b))
+
+    async def test_actual_worn_probe_orchestration_and_checkpoint_restoration(self):
+        """Production orchestration with a native API simulator and file/hash
+        receipts. Actual browser/VRoid execution remains separately measured."""
+        import copy,json,tempfile,zipfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from native_output import digest
+        from physics_repair import repair_native_physics
+        for fail in (False,True):
+            with self.subTest(fail=fail),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);out=root/"out";out.mkdir();lab=root/"lab";(lab/"saves").mkdir(parents=True)
+                hair_id="hair_bones/t/b/Stiffness"
+                hair={"scope":"t/h","category":"HairFront","type":"brush","transferable_id":"t","group_id":"h","strand_count":1,"owner":{"id":"hair-owner"}}
+                coat={"id":"coat","type":"TransferableGroupType.N00.Level1.Tops","active":True,"active_leaf":True,"removable":True}
+                base={"hair":True,"coat":True,"acc":True,"stiffness":.5}
+                state=copy.deepcopy(base);session={"token":"t0","counter":0};saved={};calls=[]
+                def native_state():
+                    return {"hair_physics":{"HairFront":{"groups":["t/b"],"parameters":{hair_id:state["stiffness"]}}} if state["hair"] else {},
+                            "hair_targets":[{**{k:v for k,v in hair.items() if k!="owner"},"owner_id":"hair-owner"}] if state["hair"] else [],
+                            "accessories":{"glasses":{}} if state["acc"] else {},
+                            "worn_clothing":[{"id":"coat","type":coat["type"],"removable":True}] if state["coat"] else [],"general":{}}
+                async def collect(call,token):
+                    self.assertEqual(token,session["token"]);return native_state()
+                def groups():
+                    return [coat] if state["coat"] else []
+                async def call(name,args):
+                    token=session["token"];calls.append((name,copy.deepcopy(args)))
+                    b={"model_token":token}
+                    if "expected_model" in args:self.assertEqual(args["expected_model"],token)
+                    if name=="get_status":return {**b,"mode":"copy","connected":True,"writes_blocked":False}
+                    if name=="list_groups":return {**b,"membership_complete":True,"groups":groups()}
+                    if name=="list_hair_nodes":return {**b,"nodes":[{"id":"t/h","parent":None}] if state["hair"] else []}
+                    if name=="list_hair_groups":return {**b,"groups":[hair] if state["hair"] else []}
+                    if name=="list_accessories":return {**b,"instances":[{"id":"glasses"}] if state["acc"] else []}
+                    if name=="list_parameters":
+                        self.assertEqual(args["domain"],"hair_bones")
+                        p={"id":hair_id,"value":state["stiffness"],"type":"float","min":0,"max":1,"editable":True}
+                        return {**b,"domain":"hair_bones","scope":args.get("scope"),"parameters":[p],"total":1,"next_offset":None}
+                    if name=="set_parameters":
+                        self.assertEqual(args["domain"],"hair_bones");state["stiffness"]=args["changes"][0]["value"]
+                        return {**b,"ok":True,"settled":True,"applied":args["changes"]}
+                    if name=="save_as":
+                        p=lab/"saves"/args["filename"];saved[p.name]=copy.deepcopy(state)
+                        with zipfile.ZipFile(p,"w") as z:z.writestr("model",json.dumps(state)*10)
+                        return {**b,"attached_copy":False,"path":str(p),"bytes":p.stat().st_size,"sha256":digest(p)}
+                    if name=="open_character":
+                        self.assertTrue(args["discard_unsaved"])
+                        state.clear();state.update(copy.deepcopy(saved[args["filename"]]))
+                        session["counter"]+=1;session["token"]="t"+str(session["counter"])
+                        return {"model_token":session["token"]}
+                    if name=="remove_items":
+                        self.assertEqual(args["group"],"coat");state["coat"]=False
+                        return {**b,"ok":not fail,"partial":False,"outcomes":[{"group_id":"coat","removed":not fail}]}
+                    if name=="edit_accessories":
+                        self.assertEqual(args["instance_id"],"glasses");self.assertEqual(args["action"],"remove");state["acc"]=False;return b
+                    if name=="edit_hair_structure":
+                        self.assertEqual(args["node_id"],"t/h");self.assertEqual(args["action"],"remove");state["hair"]=False;return {**b,"settled":True}
+                    if name=="export_vrm":
+                        p=lab/"saves"/args["filename"];p.write_bytes((json.dumps(state)*10).encode())
+                        return {**b,"path":str(p),"bytes":p.stat().st_size,"sha256":digest(p),"exported":True,"left_export_screen":True,"self_contained":True,"format":"VRM1"}
+                    raise AssertionError(name)
+                def run(argv,**kw):
+                    p,dest=map(Path,argv[-3:-1])
+                    r=report(True,stiffness=state["stiffness"]);r["sha256"]=digest(p)
+                    joints=[];meshes=[{"key":"body","index":0,"joint_keys":[]}]
+                    if state["hair"]:
+                        joints.append({"key":"hair-j","index":len(joints)})
+                        meshes.append({"key":"hair-m","index":len(meshes),"joint_keys":["hair-j"]})
+                    else:r["spring"]["joints"]=[]
+                    if state["coat"]:
+                        joints.append({"key":"coat-j","index":len(joints)})
+                        meshes.append({"key":"coat-m","index":len(meshes),"joint_keys":["coat-j"]})
+                    if state["acc"]:meshes.append({"key":"glasses-m","index":len(meshes),"joint_keys":[],"rigid_humanoid_binding":"head"})
+                    r["export_inventory"]={"joints":joints,"meshes":meshes}
+                    dest.write_text(json.dumps(r),encoding="utf8");return SimpleNamespace(returncode=0)
+                with patch("physics_repair.collect",collect),patch("physics_repair.subprocess.run",run):
+                    if fail:
+                        with self.assertRaisesRegex(RuntimeError,"Exact clothing removal"):await repair_native_physics(call,root,out,lab,{},1)
+                    else:
+                        r=await repair_native_physics(call,root,out,lab,{},1)
+                        rows={x["kind"]:x for x in r["worn_mapping"]}
+                        self.assertEqual(rows["clothing"]["status"],"observed_removed_target")
+                        self.assertEqual(rows["accessory"]["status"],"static_export_evidence")
+                        self.assertEqual(rows["hair_geometry"]["status"],"observed_removed_target")
+                        self.assertTrue(all(x["restored_export_verified"] for x in rows.values()))
+                        self.assertEqual(session["counter"],3)
+                self.assertEqual(state,base)
+                self.assertIn("open_character",[n for n,_ in calls])
+                if not fail:
+                    self.assertTrue({"remove_items","edit_accessories","edit_hair_structure"}<={n for n,_ in calls})

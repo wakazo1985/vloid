@@ -43,3 +43,6 @@ implemented = コードあり・最新CI未確認。native_unverified = 実機�
 - automated_pass は記載の自動検査のみ合格。native_unverified を変更しない。
 
 - 4cff508f: https://github.com/wakazo1985/vloid/actions/runs/48823636470 — 24/24単体、両形式720動的フレーム試験実行成功。両公開モデルとも貫通・新規交差あり。
+
+- 3a4fd769: https://github.com/wakazo1985/vloid/actions/runs/48826386637 — 両形式・全フレーム実行成功。https://github.com/wakazo1985/vloid/actions/runs/48826386789 — Windows/Ubuntu契約試験合格。
+- 4b8ca197: https://github.com/wakazo1985/vloid/actions/runs/48826004445 — 修正前VROIDチェックポイントと髪ガイド位置設定経路の契約試験合格。

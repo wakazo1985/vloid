@@ -78,3 +78,6 @@ Use only positive skin influences keyed by exact hierarchy path, canonical per-v
 
 ## Numerical pose stress and neutral crossing classification
 Individual bones: ±0.25/0.5 rad across three axes, with all affected vertices and restoration. Combined upper/lower/hands: ±0.35/0.7 rad, all vertices and all triangle area ratios, explicit neutral degenerate exclusion and new near-collapse gate (provisional 1e-4 ratio, neutral floor 1e-12 m²). VRM metadata does not establish anatomical limits for these normalized test axes. For intersecting mesh pairs use existing BVH bvhcast/ExtendedTriangle intersection segment and planes to distinguish strict noncoplanar interior crossing from touching/coplanarity; record neutral/dynamic crossing, reject in final gate and correction metrics. This is not depth measurement or proof of contact intent. New tests require CI verification.
+
+## End-to-end native API fixture
+Run actual repair_native_physics production control flow with simulated native calls, verified checkpoint files, exact clothing removal, accessory removal, hair-node removal, fresh model tokens and export identity restoration after every probe. Also inject clothing removal failure after mutation and confirm original checkpoint restoration. This is a contract and rollback fixture, not actual VRoid execution. Latest CI must confirm the fixture.
