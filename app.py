@@ -4,7 +4,9 @@ import hashlib
 import io
 import json
 import logging
-import math
+import os
+import subprocess
+import sys
 import secrets
 import uuid
 import webbrowser
@@ -36,7 +38,23 @@ def points(items):
              **({"visibility": float(p.visibility)} if getattr(p, "visibility", None) is not None else {})}
             for p in items]
 
-def analyze(raw):
+def anime_face(image):
+    worker = ROOT / "runtime/anime-venv/Scripts/python.exe"
+    if not worker.is_file():
+        raise RuntimeError("Run setup-anime.cmd first")
+    env = dict(os.environ, HF_HOME=str(MODELS/"huggingface"),
+               TORCH_HOME=str(MODELS/"torch"), HF_HUB_OFFLINE="1",
+               HF_HUB_DISABLE_TELEMETRY="1", PYTHONNOUSERSITE="1",
+               PYTHONDONTWRITEBYTECODE="1")
+    out = subprocess.run([str(worker), str(ROOT/"anime_worker.py")],
+                         input=image, capture_output=True, env=env,
+                         cwd=ROOT, timeout=300)
+    if out.returncode:
+        logging.error("Anime worker: %s", out.stderr.decode("utf-8", errors="replace"))
+        raise RuntimeError("Anime inference failed; see logs/app.log")
+    return json.loads(out.stdout.decode("utf-8").splitlines()[-1])
+
+def analyze(raw, mode="photo"):
     import numpy as np
     from PIL import Image, ImageOps
     with Image.open(io.BytesIO(raw)) as im:
@@ -48,22 +66,26 @@ def analyze(raw):
         im.thumbnail((2048, 2048))
         arr = np.asarray(im)
         width, height = im.size
+        encoded = io.BytesIO()
+        im.save(encoded, format='PNG')
     mp, vision, face_opts, pose_opts = detectors()
     frame = mp.Image(image_format=mp.ImageFormat.SRGB, data=arr)
-    with vision.FaceLandmarker.create_from_options(face_opts) as d:
-        faces = d.detect(frame).face_landmarks
+    faces = []
+    if mode == "photo":
+        with vision.FaceLandmarker.create_from_options(face_opts) as d:
+            faces = d.detect(frame).face_landmarks
     with vision.PoseLandmarker.create_from_options(pose_opts) as d:
         poses = d.detect(frame).pose_landmarks
     if len(faces) > 1 or len(poses) > 1:
         raise ValueError("Multiple people detected; use one person per image")
-    face = points(faces[0]) if faces else []
+    face = anime_face(encoded.getvalue()) if mode == "anime" else (points(faces[0]) if faces else [])
     pose = points(poses[0]) if poses else []
     report = {
         "schema": 1, "status": "analysis_only" if face or pose else "no_detection",
         "image_sha256": hashlib.sha256(raw).hexdigest(),
         "width": width, "height": height,
-        "face": face, "pose": pose,
-        "warnings": ["Photo-trained detectors; illustrations are not validated.",
+        "face": face, "pose": pose, "face_engine": "hysts/anime-face-detector@0.1.0" if mode == "anime" else "MediaPipe",
+        "warnings": ["Illustration body landmarks from photo-trained MediaPipe are not validated." if mode == "anime" else "Photo mode.",
                      "Depth is estimated by the model, not measured.",
                      "No VROID or VRM file has been generated."],
     }
@@ -104,7 +126,10 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if len(raw) != size:
                 raise ValueError("Incomplete upload")
-            self.reply(200, analyze(raw))
+            mode = self.headers.get("X-Vloid-Mode", "photo")
+            if mode not in ("photo", "anime"):
+                raise ValueError("Invalid mode")
+            self.reply(200, analyze(raw, mode))
         except Exception as exc:
             logging.exception("Analysis failed")
             self.reply(422, {"error": str(exc)})
