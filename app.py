@@ -40,7 +40,7 @@ def points(items):
              **({"visibility": float(p.visibility)} if getattr(p, "visibility", None) is not None else {})}
             for p in items]
 
-def anime_face(image):
+def anime_face(image,diagnostic_folder=None):
     worker = ROOT / "runtime/anime-venv/Scripts/python.exe"
     if not worker.is_file():
         raise RuntimeError("Run setup-anime.cmd first")
@@ -48,15 +48,16 @@ def anime_face(image):
                TORCH_HOME=str(MODELS/"torch"), HF_HUB_OFFLINE="1",
                HF_HUB_DISABLE_TELEMETRY="1", PYTHONNOUSERSITE="1",
                PYTHONDONTWRITEBYTECODE="1")
-    out = subprocess.run([str(worker), str(ROOT/"anime_worker.py")],
-                         input=image, capture_output=True, env=env,
+    from detail_diagnostics import run_capture
+    out = run_capture(diagnostic_folder or ROOT/"logs","anime-worker",[str(worker), str(ROOT/"anime_worker.py")],
+                         input=image, env=env,
                          cwd=ROOT, timeout=300)
     if out.returncode:
-        logging.error("Anime worker: %s", out.stderr.decode("utf-8", errors="replace"))
+        logging.error("Anime worker exited with code %s; see anime-worker logs",out.returncode)
         raise RuntimeError("Anime inference failed; see logs/app.log")
     return json.loads(out.stdout.decode("utf-8").splitlines()[-1])
 
-def analyze(raw, mode="photo", persist=True):
+def analyze(raw, mode="photo", persist=True,diagnostic_folder=None):
     if mode not in ("photo","anime"):
         raise ValueError("Invalid mode")
     import numpy as np
@@ -82,7 +83,7 @@ def analyze(raw, mode="photo", persist=True):
         poses = d.detect(frame).pose_landmarks
     if len(faces) > 1 or len(poses) > 1:
         raise ValueError("Multiple people detected; use one person per image")
-    face = anime_face(encoded.getvalue()) if mode == "anime" else (points(faces[0]) if faces else [])
+    face = anime_face(encoded.getvalue(),diagnostic_folder) if mode == "anime" else (points(faces[0]) if faces else [])
     pose = points(poses[0]) if poses else []
     report = {
         "schema": 1, "status": "analysis_only" if face or pose else "no_detection",
@@ -115,7 +116,7 @@ def analyze_full(raw,mode,job):
         im=ImageOps.exif_transpose(im).convert("RGBA")
         im.thumbnail((2048,2048))
         im.save(job/"input.png")
-    data=evidence(raw,mode,job,analyze,decompose,
+    data=evidence(raw,mode,job,lambda raw,mode:analyze(raw,mode,diagnostic_folder=job),decompose,
                   segment_photo=lambda p,j:segment(p,j,MODELS))
     summary,sheets=visual_evidence(job,ROOT)
     data.update(layers=summary["layers"],preview_files=[p.name for p in sheets],
