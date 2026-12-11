@@ -1,3 +1,4 @@
 mediapipe==0.10.21
 Pillow==11.3.0
 numpy==1.26.4
+psd-tools==1.27.0
