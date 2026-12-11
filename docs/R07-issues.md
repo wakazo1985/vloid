@@ -4,8 +4,8 @@
 
 | ID | 項目 | 状態 |
 |---|---|---|
-| 07-01 | 全頂点変形 | implemented |
-| 07-02 | 複合関節 | implemented |
+| 07-01 | 全頂点変形 | automated_pass — 公開VRM両形式 |
+| 07-02 | 複合関節 | automated_pass — 公開VRM両形式 |
 | 07-03 | 可動範囲と変形破綻 | partial |
 | 07-04 | 未割当ウェイト | implemented |
 | 07-05 | ネイティブ骨格照合 | native_unverified |
@@ -24,7 +24,7 @@
 | 07-18 | 自己交差 | implemented |
 | 07-19 | 内部貫通 | partial |
 | 07-20 | 初期交差判別 | open |
-| 07-21 | 全フレーム交差 | partial |
+| 07-21 | 全フレーム交差 | implemented — 両形式720動的フレームCIを追加、結果未取得 |
 | 07-22 | 髪修正制御 | implemented |
 | 07-23 | 衣装装飾個別修正 | native_unverified |
 | 07-24 | 形状起因交差修正 | partial |
@@ -33,6 +33,11 @@
 | 07-27 | 完全復旧 | partial |
 | 07-28 | 貫通解消実証 | native_unverified |
 | 07-29 | 未照合時の合否 | implemented |
-| 07-30 | 時間・タイムアウト | partial — 実測超過確認、試行専用モードとキャッシュ実装、再計測未確認 |
+| 07-30 | 時間・タイムアウト | partial — 旧実行469/735秒、更新版エンジン342/453秒、dual BVH修正後は未計測 |
 
 implemented = コードあり・最新CI未確認。native_unverified = 実機未確認。partial = 一部対応。sample_failure = 公開モデルで不合格観測。open = 未解決。
+
+## 確認済み試験
+- e2c4337a: https://github.com/wakazo1985/vloid/actions/runs/48821056232 — 23/23 unit, VRM0/1実モデルの構造・駆動試験合格。貫通ゼロを意味しない。
+- https://github.com/wakazo1985/vloid/actions/runs/48821056179 — Windows/Ubuntu契約試験合格。
+- automated_pass は記載の自動検査のみ合格。native_unverified を変更しない。

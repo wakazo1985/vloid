@@ -53,5 +53,16 @@ test('exact pose cache reuses unchanged geometry and invalidates changed geometr
  const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);m.sample('head',1);
  b.position.x=.75;scene.updateMatrixWorld(true);m.sample('head',2);
  const r=m.report();assert.equal(r.errors.length,0);assert.equal(r.pairs[0].new_intersection_samples,1);
- assert.ok(r.performance.geometryReuse>=3);assert.ok(r.performance.pairReuse>=1);m.dispose();
+ assert.ok(r.performance.geometryReuse>=3);assert.ok(r.performance.pairReuse>=1);assert.equal(r.performance.dualBVH,true);m.dispose();
+});
+
+test('dual BVH detects changes with overlapping broad-phase bounds',()=>{
+ const scene=new Group(),bone=new Object3D();scene.add(bone);
+ const a=new Mesh(new BoxGeometry(1,1,1,8,8,8),new MeshBasicMaterial());
+ const b=new Mesh(new BoxGeometry(1,1,1,8,8,8),new MeshBasicMaterial());
+ bone.add(a);scene.add(b);b.position.x=.75;scene.updateMatrixWorld(true);
+ const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);
+ b.position.x=2;scene.updateMatrixWorld(true);m.sample('head',1);
+ b.position.x=.75;scene.updateMatrixWorld(true);m.sample('head',2);
+ const r=m.report();assert.equal(r.errors.length,0);assert.deepEqual(r.pairs[0].observations.map(x=>x.surface),[true,false,true]);assert.equal(r.performance.dualBVH,true);m.dispose();
 });
