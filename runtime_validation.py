@@ -56,7 +56,8 @@ def verify_mesh_quality(mesh):
     failed=[{"a":p["a"],"b":p["b"],"new_intersection_samples":p["new_intersection_samples"],
              "dynamic_only":p.get("dynamic_only",[]),"also_in_control":p.get("also_in_control",[]),"control_missing":p.get("control_missing",[])}
             for p in mesh.get("pairs",[]) if p.get("new_intersection_samples",0)>0]
-    return {"status":status,"failed_pairs":failed,"passed":status!="new_intersections_observed" and not failed,
+    self_failed=[p for p in mesh.get("self_intersections",[]) if p.get("new_intersection_samples",0)>0]
+    return {"status":status,"failed_pairs":failed,"failed_self_intersections":self_failed,"passed":status!="new_intersections_observed" and not failed and not self_failed,
             "full_mesh_collision_certification":"unconfirmed"}
 
 def native_physics_inventory(native,spring,exported_targets=None):
@@ -112,11 +113,22 @@ def _verify_vrm_runtime(root,out,export_report,env):
             g=groups.get((target["category"],target["id"]))
             if not g or g.get("status")!="observed_control_response" or not g.get("restored_export_verified"):continue
             indices=[j["index"] for j in g["joints"]]
+            final_joints={j["index"]:j for j in r["spring"]["joints"]}
             if not indices or any(i not in joint_targets or not joint_targets[i]["meshes"] for i in indices):continue
+            if any(i["index"] not in final_joints or any(final_joints[i["index"]].get(k)!=i.get(k) for k in ("name","child")) for i in g["joints"]):continue
             target["status"]="observed_control_response"
             target["runtime_joints"]=indices
             target["runtime_chains"]=[c["index"] for c in chains if set(indices)&set(c["runtime_indices"])]
             target["runtime_meshes"]=sorted({m["index"] for i in indices for m in joint_targets[i]["meshes"]})
+    from job_diagnostics import atomic_json
+    # Persist and explicitly distinguish coverage from structural engine success.
+    inventory=r["native_physics_inventory"]
+    inventory["unresolved_targets"]=[x for x in inventory["native_targets"] if x.get("status") not in ("observed_control_response","static_verified")]
+    r["r07_coverage"]={"status":"unconfirmed" if inventory["unresolved_targets"] or r["spring"].get("collision_status")=="coverage_incomplete" else "observed",
+        "unresolved_target_count":len(inventory["unresolved_targets"]),
+        "collider_status":r["spring"].get("collision_status"),
+        "full_mesh_collision_certification":"unconfirmed"}
+    atomic_json(report,r)
     verify_face_evidence(out,r)
     from detail_diagnostics import run_capture
     python=root/"runtime/venv/Scripts/python.exe"

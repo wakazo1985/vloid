@@ -1,7 +1,7 @@
 """Bounded native hair-physics correction before final VROID/VRM publication.
 Every trial is an actual native export; never patch the delivered VRM.
 """
-import asyncio,copy,json,subprocess,uuid
+import asyncio,copy,json,subprocess,uuid,time
 from pathlib import Path
 from assembly import status,hair_geometry
 from face_body_fit import payload,equal_value,save_json,number,list_domain
@@ -156,13 +156,18 @@ async def map_hair_targets(initial,options,apply,measure,restore,record):
             "groups":result,"scope":"Reversible isolated native stiffness probes; not proof of every native mesh or static exemption"}
 
 def candidates(category,rows):
+    # VRoid's documented hair bounce controls. Do not change BoneCount or
+    # SpringRootRate during correction because they can change topology.
+    directions={"Stiffness":(1,-1),"Gravity":(-1,1),"ColliderRadius":(1,)}
     for p in rows:
-        if not p.get("id","").startswith("hair_bones/") or not p["id"].endswith("/Stiffness"):continue
+        ident=p.get("id","");prop=ident.rsplit("/",1)[-1]
+        if not ident.startswith("hair_bones/") or prop not in directions:continue
         if p.get("editable") is not True or p.get("persistent") is False or p.get("alias_of"):continue
         old,lo,hi=(p.get(k) for k in ("value","min","max"))
         if not all(number(v) for v in (old,lo,hi)) or not lo<=old<=hi or hi<=lo:continue
-        new=min(hi,old+.1*(hi-lo))
-        if not equal_value(old,new):yield {"category":category,"id":p["id"],"old":old,"new":new}
+        for direction in directions[prop]:
+            new=max(lo,min(hi,old+direction*.1*(hi-lo)))
+            if not equal_value(old,new):yield {"category":category,"id":ident,"old":old,"new":new,"property":prop.lower()}
 
 async def bounded_trials(initial,options,apply,measure,restore,record,max_trials=4):
     if quality(initial):return {"status":"not_needed","trials":0}
@@ -216,11 +221,14 @@ def improves(current,trial):
         better|=n<count
     return better
 
-async def cumulative_trials(initial,options,apply,measure,restore,record,max_trials=8):
+async def cumulative_trials(initial,options,apply,measure,restore,record,max_trials=None,deadline=None):
     if quality(initial):return {"status":"not_needed","trials":0,"options":[]}
     current=initial;kept=[];attempted=0;committed=False
     try:
         for option in options[:max_trials]:
+            if deadline is not None and time.monotonic()>=deadline:
+                return {"status":"budget_exhausted","trials":attempted,"options":[]}
+            if isinstance(option,dict) and any(isinstance(k,dict) and k["id"]==option["id"] and k.get("category")==option.get("category") for k in kept):continue
             attempted+=1;retain=False
             try:
                 await apply(option)
@@ -239,7 +247,13 @@ async def cumulative_trials(initial,options,apply,measure,restore,record,max_tri
         return {"status":"unresolved","trials":attempted,"options":[]}
     finally:
         if not committed:
-            for option in reversed(kept):await restore(option)
+            errors=[]
+            for option in reversed(kept):
+                try:await restore(option)
+                except Exception as exc:errors.append({"option":option,"error":repr(exc)})
+            if errors:
+                record({"rollback_failures":errors})
+                raise RuntimeError("Physics rollback incomplete; see trial report")
 
 async def repair_native_physics(call,root,out,lab,env,version):
     root,out,lab=map(Path,(root,out,lab))
@@ -260,15 +274,20 @@ async def repair_native_physics(call,root,out,lab,env,version):
             raise RuntimeError("Native physics probe export unconfirmed")
         proof=check_file(r,token,path);save_json(trial/"receipt.json",proof)
         report=trial/"runtime.json"
+        mode="mapping" if isinstance(i,str) and i.startswith(("map-","restore-")) else "standard"
         def run():
             with (trial/"runtime.log").open("wb") as log:
-                return subprocess.run([str(node),str(dest/"vrm-runtime-check.mjs"),str(path),str(report)],cwd=dest,env={**env,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browsers")},stdout=log,stderr=subprocess.STDOUT,timeout=300,check=False)
+                return subprocess.run([str(node),str(dest/"vrm-runtime-check.mjs"),str(path),str(report),mode],cwd=dest,env={**env,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browsers")},stdout=log,stderr=subprocess.STDOUT,timeout=300,check=False)
         result=await asyncio.to_thread(run)
         data=json.loads(report.read_text(encoding="utf8"))
         if data.get("sha256")!=proof["sha256"] or digest(path)!=proof["sha256"] or result.returncode not in (0,4):
             raise RuntimeError("Physics probe report identity or runtime failure")
         if result.returncode!=0 or data.get("passed") is not True:raise RuntimeError("Physics probe failed structural runtime checks")
         await status(call,token)
+        # Preserve receipts and reports; remove only our verified probe file,
+        # not the user's source or final output.
+        if digest(path)!=proof["sha256"]:raise RuntimeError("Probe changed before cleanup")
+        path.unlink()
         return data
     baseline=await collect(call,token)
     expected=copy.deepcopy(baseline)
@@ -303,13 +322,13 @@ async def repair_native_physics(call,root,out,lab,env,version):
                 options.extend(candidates(cat,await scoped_parameters(call,token,"hair_bones",category=cat)))
         receipt["initial"]={"collider":initial["spring"].get("collision_status"),"mesh":initial["mesh_intersections"].get("status")}
         receipt["candidate_count"]=len(options)
-        result=await cumulative_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record)
+        result=await cumulative_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record,deadline=time.monotonic()+900)
         receipt["result"]=result;receipt["status"]=result["status"]
         final_expected=copy.deepcopy(baseline)
         for option in result["options"]:
             final_expected=expected_native_state(final_expected,option,"new")
         same(final_expected,await collect(call,token),"physics_final_state")
-        if result["status"]=="unresolved":raise RuntimeError("Native physics correction unresolved; see stage11-physics-trials/report.json")
+        if result["status"] in ("unresolved","budget_exhausted"):raise RuntimeError("Native physics correction "+result["status"]+"; see stage11-physics-trials/report.json")
         # Map each hair group against the final accepted native state, even when
         # the initial model required no correction. Probe values must be current.
         final_state=await collect(call,token)
@@ -324,6 +343,6 @@ async def repair_native_physics(call,root,out,lab,env,version):
         return receipt
     except Exception as exc:
         receipt["error"]=repr(exc)
-        if receipt["status"]!="unresolved":receipt["status"]="failed"
+        if receipt["status"] not in ("unresolved","budget_exhausted"):receipt["status"]="failed"
         raise
     finally:persist()

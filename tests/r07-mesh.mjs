@@ -37,3 +37,11 @@ test('joint target association uses actual object ancestry, not names',()=>{
  assert.deepEqual(result.chain_targets.map(c=>c.mesh_indices),[[0],[1]]);
  assert.ok(result.joint_targets.every(j=>j.meshes[0].rigid_ancestry));
 });
+
+test('closed shell containment detects hidden inner mesh without surface crossing',()=>{
+ const scene=new Group(),bone=new Object3D();scene.add(bone);
+ const inner=new Mesh(new BoxGeometry(.2,.2,.2),new MeshBasicMaterial()),outer=new Mesh(new BoxGeometry(2,2,2),new MeshBasicMaterial());
+ bone.add(inner);scene.add(outer);inner.position.x=3;scene.updateMatrixWorld(true);
+ const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);inner.position.x=0;scene.updateMatrixWorld(true);m.sample('head',30);
+ const r=m.report();assert.equal(r.errors.length,0,JSON.stringify(r.errors));assert.equal(r.pairs[0].observations[1].surface,false);assert.equal(r.pairs[0].observations[1].containment,'observed');assert.equal(r.pairs[0].new_intersection_samples,1);m.dispose();
+});

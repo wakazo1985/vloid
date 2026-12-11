@@ -66,3 +66,12 @@ test('upstream sphere and capsule distance detect penetrating and clear spring t
  assert.ok(measureJointColliders(j).every(x=>x.distance>0));
  j.colliderGroups=[];assert.deepEqual(measureJointColliders(j),[]);
 });
+
+test('all positive weighted vertex references retained beyond old 32-vertex cap',()=>{
+ const {mesh,bone}=skinFixture();const n=120;
+ mesh.geometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(n*3),3));
+ mesh.geometry.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(new Uint16Array(n*4),4));
+ const w=new Float32Array(n*4);for(let i=0;i<n;i++)w[i*4]=1;
+ mesh.geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(w,4));
+ const r=inspectSkin([mesh]);assert.equal(r.passed,true);assert.equal(r.samples.get(bone).length,n);
+});

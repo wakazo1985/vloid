@@ -55,3 +55,8 @@ class RigGateTests(unittest.TestCase):
         self.assertEqual(verify_rig_evidence(r,1,0)["spring"],"no_springs_declared")
 
 if __name__=="__main__":unittest.main()
+
+class AdditionalQualityTests(unittest.TestCase):
+    def test_self_intersection_is_not_passed(self):
+        r=verify_mesh_quality({"status":"new_intersections_observed","errors":[],"pairs":[],"self_intersections":[{"index":1,"new_intersection_samples":2}]})
+        self.assertFalse(r["passed"]);self.assertEqual(len(r["failed_self_intersections"]),1)

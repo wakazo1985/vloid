@@ -24,7 +24,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(motion_preserved(report(False),report(True,.02)))
     def test_only_bounded_editable_stiffness(self):
         rows=[{"id":"hair_bones/a/Stiffness","value":.5,"min":0,"max":1,"editable":True},{"id":"hair_bones/a/Gravity","value":.5,"min":0,"max":1,"editable":True}]
-        r=list(candidates("HairFront",rows));self.assertEqual(len(r),1);self.assertAlmostEqual(r[0]["new"],.6)
+        r=list(candidates("HairFront",rows));self.assertEqual(len(r),4);self.assertAlmostEqual(r[0]["new"],.6);self.assertEqual({x["property"] for x in r},{"stiffness","gravity"})
 
     async def test_no_exported_change_is_not_accepted(self):
         state=[];records=[]
@@ -149,7 +149,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                     raise AssertionError(name)
                 async def collect(call,token):return copy.deepcopy(state)
                 def run(argv,**kw):
-                    p,dest=map(Path,argv[-2:])
+                    p,dest=map(Path,argv[-3:-1])
                     g=state["general"][amp_id]!=50;h=state["hair_physics"]["HairFront"]["parameters"][hair_id]!=.5
                     faults=2-int(g)-int(h and succeeds)
                     r=report(faults==0,stiffness=state["hair_physics"]["HairFront"]["parameters"][hair_id])
@@ -168,7 +168,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(state,baseline)
                 writes=[args for name,args in calls if name=="set_parameters"]
                 self.assertEqual({x["domain"] for x in writes},{"general","hair_bones"})
-                self.assertEqual(len(writes),4)
+                self.assertGreaterEqual(len(writes),4)
                 if succeeds:self.assertEqual(r["hair_mapping"]["status"],"all_hair_controls_observed")
                 self.assertTrue((out/"stage11-physics-trials"/"report.json").is_file())
 
@@ -185,3 +185,12 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r["status"],"incomplete")
         self.assertTrue(all(x["status"]=="shared_or_ambiguous_control_response" for x in r["groups"]))
         self.assertTrue(all(x["restored_export_verified"] for x in r["groups"]))
+
+    async def test_budget_exhaustion_restores_retained_changes(self):
+        import time
+        state=[]
+        async def apply(o):state.append(o)
+        async def restore(o):state.pop()
+        async def measure(i):return report(True)
+        r=await cumulative_trials(report(False),[1,2],apply,measure,restore,lambda x:None,deadline=time.monotonic()-1)
+        self.assertEqual(r["status"],"budget_exhausted");self.assertEqual(state,[])

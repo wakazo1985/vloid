@@ -1,7 +1,46 @@
 // R07 diagnostics only. Existing library handles posed geometry and intersection.
-import {Matrix4} from 'three';
+import {Matrix4,Vector3,Ray,DoubleSide} from 'three';
 import {MeshBVH,StaticGeometryGenerator} from 'three-mesh-bvh';
 
+const identity=new Matrix4();
+function topology(g){
+ const p=g.attributes.position,index=g.index,ids=[],keys=new Map();
+ for(let i=0;i<p.count;i++){
+  const key=[p.getX(i),p.getY(i),p.getZ(i)].join(',');
+  if(!keys.has(key))keys.set(key,keys.size);
+  ids.push(keys.get(key));
+ }
+ const triangles=[],edges=new Map(),n=index?index.count:p.count;
+ for(let i=0;i<n;i+=3){
+  const tri=[0,1,2].map(k=>ids[index?index.getX(i+k):i+k]);triangles.push(tri);
+  for(let k=0;k<3;k++){const a=tri[k],b=tri[(k+1)%3],key=a<b?a+':'+b:b+':'+a;edges.set(key,(edges.get(key)||0)+1);}
+ }
+ return {triangles,closed:edges.size>0&&triangles.every(t=>new Set(t).size===3)&&[...edges.values()].every(n=>n===2)};
+}
+export function selfIntersection(bvh,topo){
+ return bvh.bvhcast(bvh,identity,{intersectsTriangles:(a,b,i,j)=>{
+  const x=bvh.resolveTriangleIndex(i),y=bvh.resolveTriangleIndex(j);
+  if(x>=y||topo.triangles[x].some(v=>topo.triangles[y].includes(v)))return false;
+  return a.intersectsTriangle(b,null,true);
+ }});
+}
+function interior(point,bvh){
+ // A closed triangulated shell is required. Use library raycasts, not a
+ // replacement intersection solver. Three independent directions reduce
+ // edge/vertex degeneracy; disagreement remains indeterminate.
+ const votes=[new Vector3(1,.371,.127),new Vector3(.173,1,.419),new Vector3(.293,.217,1)].map(d=>{
+  const hits=bvh.raycast(new Ray(point,d.normalize()),DoubleSide).map(h=>h.distance).filter(d=>d>1e-7).sort((a,b)=>a-b);
+  const unique=hits.filter((d,i)=>!i||d-hits[i-1]>1e-7);
+  return unique.length%2===1;
+ });
+ return votes.every(v=>v===votes[0])?votes[0]:null;
+}
+export function containment(a,b){
+ if(!a.topo.closed||!b.topo.closed)return 'not_closed';
+ const pa=new Vector3().fromBufferAttribute(a.g.attributes.position,0),pb=new Vector3().fromBufferAttribute(b.g.attributes.position,0);
+ const ab=interior(pa,b.bvh),ba=interior(pb,a.bvh);
+ return ab===true||ba===true?'observed':ab===null||ba===null?'indeterminate':'not_observed_at_test_points';
+}
 export function createMeshMonitor(scene,joints){
  const meshes=[];scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)meshes.push(o)});
  const springBones=new Map();
@@ -24,28 +63,38 @@ export function createMeshMonitor(scene,joints){
  });
  const pairs=[];
  for(let i=0;i<meshes.length;i++)for(let j=i+1;j<meshes.length;j++)if(inventory[i].spring_influenced||inventory[j].spring_influenced)pairs.push({a:i,b:j,samples:0,neutral:null,intersecting_samples:0,new_intersection_samples:0,first_new_intersection:null,observations:[]});
- const errors=[],frames=[];
+ const errors=[],frames=[],cache=new Map();
+ const selfRows=inventory.filter(m=>m.spring_influenced).map(m=>({index:m.index,neutral:null,samples:0,new_intersection_samples:0,first_new_intersection:null}));
  function sample(driver,frame,mode='dynamic'){
-  const required=new Set(pairs.flatMap(p=>[p.a,p.b]));
-  const geometries=new Map();
+  const required=new Set([...pairs.flatMap(p=>[p.a,p.b]),...selfRows.map(p=>p.index)]);
+  const geometries=cache;
   try{
    for(const i of required){
-    const generator=new StaticGeometryGenerator(meshes[i]);
-    generator.attributes=['position'];generator.useGroups=false;generator.applyWorldTransforms=true;
-    const g=generator.generate();geometries.set(i,g);
-    g.boundsTree=new MeshBVH(g);
+    let item=cache.get(i);
+    if(!item){
+     const generator=new StaticGeometryGenerator(meshes[i]);
+     generator.attributes=['position'];generator.useGroups=false;generator.applyWorldTransforms=true;
+     const g=generator.generate(),topo=topology(g),bvh=new MeshBVH(g,{indirect:true});
+     item={generator,g,topo,bvh};cache.set(i,item);
+    }else{item.generator.generate(item.g);item.bvh.refit();}
    }
    for(const p of pairs){
     const a=geometries.get(p.a),b=geometries.get(p.b);
-    const hit=a.boundsTree.intersectsGeometry(b,new Matrix4());
+    const surface=a.bvh.intersectsGeometry(b.g,identity);
+    const enclosed=surface?'surface_intersects':containment(a,b);
+    const hit=surface||enclosed==='observed';
     if(driver==='neutral')p.neutral=hit;
-    p.observations.push({driver,frame,mode,hit});
+    p.observations.push({driver,frame,mode,hit,surface,containment:enclosed});
     if(mode!=='control'){p.samples++;if(hit)p.intersecting_samples++;
     if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}}
    }
+   for(const p of selfRows){
+    const item=cache.get(p.index),hit=selfIntersection(item.bvh,item.topo);
+    if(driver==='neutral')p.neutral=hit;
+    if(mode!=='control'){p.samples++;if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}}
+   }
    frames.push({driver,frame,mode});
   }catch(error){errors.push({driver,frame,error:String(error)});}
-  finally{for(const g of geometries.values())g.dispose();}
  }
  function report(){
   for(const p of pairs){
@@ -56,9 +105,9 @@ export function createMeshMonitor(scene,joints){
     if(!controls.has(key))p.control_missing.push(entry);else if(controls.get(key))p.also_in_control.push(entry);else p.dynamic_only.push(entry);
    }
   }
-  return {engine:'three-mesh-bvh@0.9.8',inventory,pairs,frames,errors,
-   status:errors.length?'failed':!pairs.length?'no_cross_mesh_pairs':pairs.some(p=>p.new_intersection_samples)?'new_intersections_observed':pairs.some(p=>p.neutral)?'baseline_intersections_observed':'no_intersections_at_sampled_frames',
-   scope:'Sampled cross-mesh triangle surface intersection with same-pose reset-spring control; neutral contacts may be intentional. Control is a diagnostic comparison, not proof of cause. Does not measure penetration depth, containment, same-mesh self-intersection or unsampled frames.'};
+  return {engine:'three-mesh-bvh@0.9.8',inventory,pairs,self_intersections:selfRows,frames,errors,
+   status:errors.length?'failed':!pairs.length&&!selfRows.length?'no_cross_mesh_pairs':[...pairs,...selfRows].some(p=>p.new_intersection_samples)?'new_intersections_observed':[...pairs,...selfRows].some(p=>p.neutral)?'baseline_intersections_observed':'no_intersections_at_sampled_frames',
+   scope:'Sampled cross-mesh triangle surface intersection with same-pose reset-spring control; neutral contacts may be intentional. Control is a diagnostic comparison, not proof of cause. Includes non-adjacent triangle self-intersection and closed-shell containment at tested points; open shells, baseline contacts and unsampled frames remain unclassified. Not a penetration-depth measurement.'};
  }
  function coverage(chains){
   const jointTargets=joints.map((j,index)=>({index,name:j.bone.name,meshes:inventory.filter(m=>m.joint_influences.some(x=>x.joint_index===index)).map(m=>({index:m.index,name:m.name,...m.joint_influences.find(x=>x.joint_index===index)}))}));
@@ -68,5 +117,6 @@ export function createMeshMonitor(scene,joints){
    status:jointTargets.every(j=>j.meshes.length)?'exported_joint_targets_observed':'unassociated_joints_present',
    scope:'Runtime object identity, hierarchy and positive vertex weights; native VRoid group ownership not inferred from names.'};
  }
- return {sample,report,coverage};
+ function dispose(){for(const item of cache.values())item.g.dispose();cache.clear();}
+ return {sample,report,coverage,dispose};
 }

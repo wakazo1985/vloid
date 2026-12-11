@@ -14,7 +14,7 @@ export function inspectSkin(meshes){
   weightsByBone.set(bone,(weightsByBone.get(bone)||0)+1);
   if(!samples.has(bone))samples.set(bone,[]);
   const a=samples.get(bone);
-  if(a.length<32)a.push({mesh,index:i});
+  if(!a.length||a[a.length-1].mesh!==mesh||a[a.length-1].index!==i)a.push({mesh,index:i});
  };
  for(const [meshIndex,mesh] of meshes.entries()){
   const g=mesh.geometry,p=g?.getAttribute('position'),ix=g?.getAttribute('skinIndex'),w=g?.getAttribute('skinWeight');
@@ -44,7 +44,7 @@ export function checkRig(vrm,version){
  const skin=inspectSkin(meshes),failures=[...skin.failures],trials=[];
  const requiredNames=version===0?[...REQUIRED,'neck','chest']:REQUIRED;
  const names=[...new Set([...requiredNames,...Object.values(VRMHumanBoneName),...Object.keys(h.rawHumanBones)])];
- const pose=h.getNormalizedPose();
+ const pose=h.getNormalizedPose(),combined=[];
  const refresh=()=>{h.update();scene.updateMatrixWorld(true);};
  const position=({mesh,index})=>mesh.localToWorld(mesh.getVertexPosition(index,new Vector3()));
  const descendant=(node,parent)=>{for(let p=node;p;p=p.parent)if(p===parent)return true;return false;};
@@ -54,11 +54,11 @@ export function checkRig(vrm,version){
    const raw=h.getRawBoneNode(name),normalized=h.getNormalizedBoneNode(name),required=requiredNames.includes(name);
    if(!raw||!normalized){if(required)failures.push('Required bone missing: '+name);trials.push({name,required,status:'missing'});continue;}
    const base=normalized.quaternion.clone(),rawBase=raw.quaternion.clone();
-   const refs=[];let weighted=0;
+   const refs=[],seen=new Map();let weighted=0;
    for(const [bone,list] of skin.samples){
     if(!descendant(bone,raw))continue;
     weighted+=skin.weightsByBone.get(bone);
-    for(const ref of list){if(refs.length<96)refs.push(ref);}
+    for(const ref of list){let set=seen.get(ref.mesh);if(!set){set=new Set();seen.set(ref.mesh,set);}if(!set.has(ref.index)){set.add(ref.index);refs.push(ref);}}
    }
    const baseline=refs.map(position);
    const axesResults=[];
@@ -77,10 +77,29 @@ export function checkRig(vrm,version){
    const rotation=axesResults.every(t=>t.finite&&t.raw_rotation>.01&&t.raw_restored<.001&&t.vertex_restore_error<1e-5);
    const deformation=refs.length?axesResults.some(t=>t.max_vertex_motion>EPS):null;
    const passed=rotation&&deformation!==false;
-   trials.push({name,required,status:passed?'observed':'failed',weighted_vertex_references:weighted,sampled_vertices:refs.length,deformation,axes:axesResults});
+   trials.push({name,required,status:passed?'observed':'failed',weighted_vertex_references:weighted,sampled_vertices:refs.length,coverage:refs.length?'all_affected_vertices':'no_positive_descendant_weights',deformation,axes:axesResults});
    if(!passed)failures.push('Bone motion/restore failed: '+name);
   }
+  const all=meshes.flatMap(mesh=>Array.from({length:mesh.geometry.attributes.position.count},(_,index)=>({mesh,index})));
+  const base=all.map(position);
+  for(const [label,roles] of [
+   ['upper_body',['spine','chest','neck','head','leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftHand','rightHand']],
+   ['lower_body',['hips','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','leftFoot','rightFoot']],
+   ['hands',names.filter(n=>/Thumb|Index|Middle|Ring|Little/.test(n))]
+  ]){
+   const driven=[];
+   for(const [i,name] of roles.entries()){
+    const node=h.getNormalizedBoneNode(name);if(!node)continue;
+    node.quaternion.multiply(new Quaternion().setFromAxisAngle(axes[i%3],(i%2?-.35:.35)));driven.push(name);
+   }
+   refresh();let invalid=0,maxMotion=0;
+   for(const [i,ref] of all.entries()){const p=position(ref);if(!finiteVector(p))invalid++;else maxMotion=Math.max(maxMotion,p.distanceTo(base[i]));}
+   h.setNormalizedPose(pose);refresh();let maxRestore=0;
+   for(const [i,ref] of all.entries()){const p=position(ref);if(!finiteVector(p))invalid++;else maxRestore=Math.max(maxRestore,p.distanceTo(base[i]));}
+   combined.push({label,driven,vertices:all.length,invalid,maxMotion,maxRestore,status:!driven.length?'not_available':invalid||maxRestore>1e-5?'failed':'observed'});
+   if(invalid||maxRestore>1e-5)failures.push('Combined pose failed: '+label);
+  }
  }finally{h.setNormalizedPose(pose);refresh();}
- return {version,required:requiredNames,trials,skin:{passed:skin.passed,meshes:skin.rows,failures:skin.failures},failures,passed:failures.length===0,
-  scope:'All imported humanoid bones rotated individually on three axes; skin weights checked on all vertices, deformation sampled on up to 96 weighted vertices per bone. Not visual joint quality or full body tracking certification.'};
+ return {version,required:requiredNames,trials,combined,skin:{passed:skin.passed,meshes:skin.rows,failures:skin.failures},failures,passed:failures.length===0,
+  scope:'All imported humanoid bones rotated individually on three axes; skin weights and all affected vertex positions checked, combined poses cover all skinned vertices. Unweighted bones are explicitly identified. Anatomical joint limits and visual quality are not certified.'};
 }

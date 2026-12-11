@@ -14,7 +14,7 @@ export function measureJointColliders(j){
   return {name:c.name,type:c.shape.type,distance:Number.isFinite(distance)?distance:null};
  });
 }
-export async function checkSprings(vrm,gltf,version,onSample=null){
+export async function checkSprings(vrm,gltf,version,onSample=null,allFrames=false){
  const manager=vrm.springBoneManager,joints=[...(manager?.joints||[])],h=vrm.humanoid,scene=vrm.scene;
  const ext=gltf.parser.json.extensions||{};
  const chains=[],failures=[];
@@ -67,9 +67,9 @@ export async function checkSprings(vrm,gltf,version,onSample=null){
    const positions=joints.map(tip),last=joints.map(j=>j.bone.quaternion.clone());
    for(let frame=0;frame<240;frame++){
     const w=frame<120?Math.sin(frame/120*Math.PI*4)*.35:0;
-    const a=frame<60?axis:frame<120?y:v;
+    const a=frame<40?axis:frame<80?y:v;
     node.quaternion.copy(b).multiply(new Quaternion().setFromAxisAngle(a,w));update(1/60);
-    if(onSample&&MESH_SAMPLE_FRAMES.includes(frame))onSample(name,frame,'dynamic');
+    if(onSample&&(allFrames||MESH_SAMPLE_FRAMES.includes(frame)))onSample(name,frame,'dynamic');
     for(let i=0;i<joints.length;i++){
      const q=joints[i].bone.quaternion,point=tip(joints[i]),r=rows[i];
      const rot=angle(base[i],q),step=angle(last[i],q),dist=point.distanceTo(positions[i]);
@@ -90,10 +90,10 @@ export async function checkSprings(vrm,gltf,version,onSample=null){
     }
    }
    if(onSample){
-    for(const frame of MESH_SAMPLE_FRAMES){
+    for(const frame of (allFrames?Array.from({length:240},(_,i)=>i):MESH_SAMPLE_FRAMES)){
      h.setNormalizedPose(original);update(0);
      const w=frame<120?Math.sin(frame/120*Math.PI*4)*.35:0;
-     const a=frame<60?axis:frame<120?y:v;
+     const a=frame<40?axis:frame<80?y:v;
      node.quaternion.copy(b).multiply(new Quaternion().setFromAxisAngle(a,w));update(0);
      manager?.reset();update(0);
      onSample(name,frame,'control');
@@ -121,6 +121,6 @@ export async function checkSprings(vrm,gltf,version,onSample=null){
  return {version,chains,joints:rows,colliders,failures,structure_passed:!failures.length,
   motion_status:!chains.length?'no_springs_declared':chains.every(s=>s.motion_status==='observed')?'observed':'unconfirmed',
   collision_status:rows.some(r=>r.collision_status==='invalid')?'invalid':rows.some(r=>r.collision_status==='penetration_observed')?'penetration_observed':!rows.length?'no_springs_declared':rows.every(r=>r.collision_samples>0)?'no_penetration_over_1mm_observed':'coverage_incomplete',
-  collision_threshold_m:0.001,collision_scope:'Per-frame spring tail sphere versus configured runtime colliders using three-vrm calculateCollision. Not mesh-to-mesh penetration.',
+  mesh_sampling:allFrames?'all_240_frames_per_driver':'selected_frames',collision_threshold_m:0.001,collision_scope:'Per-frame spring tail sphere versus configured runtime colliders using three-vrm calculateCollision. Not mesh-to-mesh penetration.',
   scope:'Actual engine updates at 60Hz, three pose drivers, per-joint/chain response, settling and collider distance. Native target ownership and mesh-level penetration remain separate.'};
 }
