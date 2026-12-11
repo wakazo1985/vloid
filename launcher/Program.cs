@@ -10,7 +10,7 @@ internal static class Program
     {
         if (args.Contains("--check-package"))
         {
-            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","ui_jobs.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py"}
+            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","ui_jobs.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py","tests/roadmap14_acceptance.py"}
                 .All(p=>File.Exists(Path.Combine(AppContext.BaseDirectory,p))) ? 0 : 2;
             return;
         }
@@ -31,6 +31,7 @@ internal sealed class Launcher : Form
     private readonly Button start = new(){Text="アプリを起動",AutoSize=true};
     private readonly Button stop = new(){Text="停止",AutoSize=true,Enabled=false};
     private readonly Button diagnostics = new(){Text="実機診断（工程02）",AutoSize=true};
+    private readonly Button acceptance = new(){Text="総合検証（工程14）",AutoSize=true};
     private readonly Button output = new(){Text="出力フォルダ",AutoSize=true};
     private readonly Button logs = new(){Text="ログフォルダ",AutoSize=true};
     private readonly CheckBox anime = new(){Text="イラスト解析もセットアップ（CUDA対応GPU）",Checked=true,AutoSize=true};
@@ -65,7 +66,7 @@ internal sealed class Launcher : Form
         layout.Controls.Add(picker,0,2);
         layout.Controls.Add(anime,0,3);
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true};
-        buttons.Controls.AddRange(new Control[]{setup,start,stop,diagnostics,output,logs});
+        buttons.Controls.AddRange(new Control[]{setup,start,stop,diagnostics,acceptance,output,logs});
         layout.Controls.Add(buttons,0,4);
         layout.Controls.Add(progress,0,5);
         layout.Controls.Add(status,0,6);
@@ -76,6 +77,7 @@ internal sealed class Launcher : Form
         start.Click+=async(_,_)=>await StartAsync();
         stop.Click+=(_,_)=>StopApp();
         diagnostics.Click+=async(_,_)=>await DiagnosticsAsync();
+        acceptance.Click+=async(_,_)=>await AcceptanceAsync();
         output.Click+=(_,_)=>OpenFolder("output");
         logs.Click+=(_,_)=>OpenFolder("logs");
         FormClosing+=(_,e)=>{
@@ -96,6 +98,7 @@ internal sealed class Launcher : Form
         setup.Enabled=!busy&&!Running;
         stop.Enabled=Running;
         diagnostics.Enabled=!busy&&!Running&&File.Exists(Local(@"runtime\venv\Scripts\python.exe"));
+        acceptance.Enabled=diagnostics.Enabled;
         choose.Enabled=source.Enabled=anime.Enabled=!busy&&!Running;
     }
     private void Append(string text)
@@ -174,6 +177,34 @@ internal sealed class Launcher : Form
             status.Text=p.ExitCode==0?"選択した診断が終了（全工程合格ではありません）":"実機診断失敗（results.json とログを確認）";
             Append(status.Text);
         }catch(Exception ex){status.Text="診断失敗";Append(ex.Message);}
+        finally{busy=false;RefreshButtons();}
+    }
+    private string[]? SelectReferences(string title)
+    {
+        using var dialog=new OpenFileDialog{Title=title,Multiselect=true,Filter="画像ファイル|*.png;*.jpg;*.jpeg;*.webp",CheckFileExists=true};
+        if(dialog.ShowDialog(this)!=DialogResult.OK)return null;
+        if(dialog.FileNames.Length<2){MessageBox.Show(this,"2枚以上選択してください。");return null;}
+        return dialog.FileNames;
+    }
+    private async Task AcceptanceAsync()
+    {
+        if(busy||Running)return;
+        var photos=SelectReferences("工程14：人物写真を2枚以上選択");if(photos==null)return;
+        var animeImages=SelectReferences("工程14：イラストを2枚以上選択");if(animeImages==null)return;
+        var both=MessageBox.Show(this,"VRM 0.xも追加検証しますか？\nはい：1.0と0.xの両方\nいいえ：1.0のみ","出力形式",MessageBoxButtons.YesNoCancel);
+        if(both==DialogResult.Cancel)return;
+        var args=new List<string>{Local(@"tests\roadmap14_acceptance.py")};
+        foreach(var p in photos){args.Add("--photo");args.Add(p);}
+        foreach(var p in animeImages){args.Add("--anime");args.Add(p);}
+        if(both==DialogResult.Yes)args.Add("--both-versions");
+        busy=true;RefreshButtons();status.Text="総合検証中（工程ごとの進捗はログに表示）";
+        try{
+            using var p=Launch(Info(Local(@"runtime\venv\Scripts\python.exe"),args));
+            await p.WaitForExitAsync();
+            status.Text=p.ExitCode==0?"総合パイプライン検証終了（見た目の一致は別途確認）":"総合検証に失敗した項目があります";
+            Append(status.Text);
+            OpenFolder("output");
+        }catch(Exception ex){status.Text="総合検証失敗";Append(ex.Message);}
         finally{busy=false;RefreshButtons();}
     }
     private async Task StartAsync()
