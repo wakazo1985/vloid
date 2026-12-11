@@ -30,6 +30,19 @@ def region_features(image,job,data):
         lab=np.asarray(ImageCms.profileToProfile(sample,ImageCms.createProfile("sRGB"),ImageCms.createProfile("LAB"),outputMode="LAB")).reshape(-1,3).astype(float)/255
         row={f"lab{i}":float(np.median(lab[:,i])) for i in range(3)}
         row.update(aspect=float(bw/bh),fill=float(a.sum()/(bw*bh)))
+        # Compare a coarse spatial lightness pattern over the detected region.
+        # A mask-weighted resize avoids importing background into the pattern.
+        from PIL import Image
+        crop=rgb[y.min():y.max()+1,x.min():x.max()+1]
+        coverage=a[y.min():y.max()+1,x.min():x.max()+1].astype("float32")
+        gray=np.asarray(Image.fromarray(crop).convert("L"),dtype="float32")/255
+        def reduced(v):
+            return np.asarray(Image.fromarray(v.astype("float32"),"F").resize((16,16),Image.Resampling.BOX))
+        weight=reduced(coverage);weighted=reduced(gray*coverage)
+        valid=weight>=.85
+        values=np.divide(weighted,weight,out=np.zeros_like(weighted),where=weight>0)
+        if valid.sum()>=32:
+            row["pattern"]=[float(v) if ok else None for v,ok in zip(values.ravel(),valid.ravel())]
         result[name]=row
     return result
 
@@ -40,6 +53,16 @@ def appearance_scores(reference,observed):
         a=reference.get(name);b=observed.get(name)
         for suffix,keys in (("shape",("aspect","fill")),("color",("lab0","lab1","lab2"))):
             result[name+"_"+suffix]=math.sqrt(sum((a[k]-b[k])**2 for k in keys)/len(keys)) if a and b and all(number(a.get(k)) and number(b.get(k)) for k in keys) else None
+    for name in ("clothes","hair"):
+        a=reference.get(name,{}).get("pattern",[])
+        b=observed.get(name,{}).get("pattern",[])
+        pairs=[(x,y) for x,y in zip(a,b) if number(x) and number(y)] if len(a)==len(b)==256 else []
+        if len(pairs)>=32:
+            import numpy as np
+            v=np.asarray(pairs)
+            v-=v.mean(axis=0)
+            result[name+"_pattern"]=float(np.sqrt(np.mean((v[:,0]-v[:,1])**2)))
+        else:result[name+"_pattern"]=None
     return result
 
 def pose_compatible(a,b):
