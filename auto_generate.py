@@ -60,7 +60,7 @@ def local_env():
     return env
 
 @contextlib.contextmanager
-def server():
+def server(job=None):
     if not OLLAMA.is_file():
         raise RuntimeError("Run setup-ai.cmd first")
     for d in ("logs","runtime/temp","models/ollama"):
@@ -72,12 +72,12 @@ def server():
     env=local_env()
     env["OLLAMA_HOST"]=host
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with (ROOT/"logs/ollama.log").open("ab") as log:
+    with (Path(job)/"ollama.log" if job is not None else ROOT/"logs/ollama.log").open("ab") as log:
         proc=subprocess.Popen([str(OLLAMA),"serve"],env=env,cwd=ROOT,stdout=log,stderr=subprocess.STDOUT)
         try:
             for _ in range(120):
                 if proc.poll() is not None:
-                    raise RuntimeError("Ollama exited; see logs/ollama.log")
+                    raise RuntimeError("Ollama exited: "+str(proc.returncode)+"; see ollama.log")
                 try:
                     with opener.open("http://"+host+"/api/version",timeout=1) as response:
                         if response.status==200:
@@ -231,8 +231,14 @@ def main():
         raise ValueError("Output must be a direct child of output/")
     if not a.image.resolve().is_relative_to(out):
         raise ValueError("Input must be inside the output job")
-    with server() as (host,env):
-        asyncio.run(generate(a.image,out,host,a.vrm_version))
+    from detail_diagnostics import native_runs,collect_native
+    os.environ["VLOID_JOB_DIR"]=str(out)
+    prior=native_runs(LAB)
+    try:
+        with server(out) as (host,env):
+            asyncio.run(generate(a.image,out,host,a.vrm_version))
+    finally:
+        collect_native(LAB,out,prior)
 
 if __name__=="__main__":
     main()
