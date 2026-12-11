@@ -14,7 +14,9 @@ $env:npm_config_globalconfig = Join-Path $rt 'npm-config/global.npmrc'
 $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $dest 'browsers'
 $env:TEMP = Join-Path $rt 'temp'
 $env:TMP = $env:TEMP
-Copy-Item -LiteralPath (Join-Path $r 'vrm-runtime-check.mjs') -Destination $dest -Force
+foreach ($name in @('vrm-runtime-check.mjs','vrm-expression-check.mjs')) {
+    Copy-Item -LiteralPath (Join-Path $r $name) -Destination $dest -Force
+}
 Push-Location $dest
 try {
     & (Join-Path $node 'npm.cmd') install --no-audit --no-fund --save-exact three@0.186.0 '@pixiv/three-vrm@3.6.1' playwright@1.56.1
