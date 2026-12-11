@@ -1,6 +1,7 @@
 // R07 independent rig diagnostics using the pinned Three.js and three-vrm runtime.
 // No replacement skinning or animation engine.
 import {Vector3,Quaternion} from 'three';
+import {VRMHumanBoneName} from '@pixiv/three-vrm';
 export const REQUIRED=['hips','spine','head','leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftHand','rightHand','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','leftFoot','rightFoot'];
 const axes=[new Vector3(1,0,0),new Vector3(0,1,0),new Vector3(0,0,1)];
 const components=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i),a.getW(i)];
@@ -41,7 +42,8 @@ export function checkRig(vrm,version){
  const h=vrm.humanoid,scene=vrm.scene,meshes=[];
  scene.traverse(o=>{if(o.isSkinnedMesh)meshes.push(o)});
  const skin=inspectSkin(meshes),failures=[...skin.failures],trials=[];
- const names=[...new Set([...REQUIRED,...Object.keys(h.rawHumanBones)])];
+ const requiredNames=version===0?[...REQUIRED,'neck','chest']:REQUIRED;
+ const names=[...new Set([...requiredNames,...Object.values(VRMHumanBoneName),...Object.keys(h.rawHumanBones)])];
  const pose=h.getNormalizedPose();
  const refresh=()=>{h.update();scene.updateMatrixWorld(true);};
  const position=({mesh,index})=>mesh.localToWorld(mesh.getVertexPosition(index,new Vector3()));
@@ -49,7 +51,7 @@ export function checkRig(vrm,version){
  try{
   refresh();
   for(const name of names){
-   const raw=h.getRawBoneNode(name),normalized=h.getNormalizedBoneNode(name),required=REQUIRED.includes(name);
+   const raw=h.getRawBoneNode(name),normalized=h.getNormalizedBoneNode(name),required=requiredNames.includes(name);
    if(!raw||!normalized){if(required)failures.push('Required bone missing: '+name);trials.push({name,required,status:'missing'});continue;}
    const base=normalized.quaternion.clone(),rawBase=raw.quaternion.clone();
    const refs=[];let weighted=0;
@@ -79,6 +81,6 @@ export function checkRig(vrm,version){
    if(!passed)failures.push('Bone motion/restore failed: '+name);
   }
  }finally{h.setNormalizedPose(pose);refresh();}
- return {version,required:REQUIRED,trials,skin:{passed:skin.passed,meshes:skin.rows,failures:skin.failures},failures,passed:failures.length===0,
+ return {version,required:requiredNames,trials,skin:{passed:skin.passed,meshes:skin.rows,failures:skin.failures},failures,passed:failures.length===0,
   scope:'All imported humanoid bones rotated individually on three axes; skin weights checked on all vertices, deformation sampled on up to 96 weighted vertices per bone. Not visual joint quality or full body tracking certification.'};
 }
