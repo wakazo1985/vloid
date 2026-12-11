@@ -19,7 +19,7 @@ class DetailsTests(unittest.TestCase):
     def test_material_overlap(self):
         materials={("m","a"):{"binding_id":"same"},("m","b"):{"binding_id":"same"}}
         with self.assertRaises(ValueError):validate_materials(matplan(colors=[{"material_id":"m","key":k,"rgba":[0,0,0,1]} for k in ("a","b")]),{}, {},materials)
-    def test_extended_flow(self):
+    def extended_flow(self,bad=False):
         state={"length":1.0,"count":10,"clone":False,"guide":False,"draw":False,"color":[.1,.1,.1,1]}
         records=[]
         def groups():
@@ -38,7 +38,7 @@ class DetailsTests(unittest.TestCase):
                 return {**b,"nodes":nodes}
             if name=="list_hair_strand_points":return {**b,"points":[{"point":[0,0,0]},{"point":[0,.12 if args["node_id"]=="s3" else .1,0]}]}
             if name=="set_procedural_hair":
-                state["length"]=args["length"];state["count"]=args["hair_count"];return {**b,"ok":True,"settled":True}
+                state["length"]=args["length"];state["count"]=args["hair_count"];return {**b,"ok":True,"settled":not bad}
             if name=="clone_brush_hair":state["clone"]=True;return {**b,"ok":True,"settled":True,"new_scope":"b2"}
             if name=="edit_hair_structure":state["guide"]=True;return {**b,"settled":True,"groups":["g","g3"]}
             if name=="list_parameters":
@@ -54,8 +54,14 @@ class DetailsTests(unittest.TestCase):
             if kind=="detail":return plan(procedural=[{"scope":"p","length":1.2,"hair_count":15}],clone=[{"scope":"b","offset":[.01,0,0]}],new_guides=[{"anchor_id":"HairFront/s","points":[[0,0,0],[0,.12,0]],"width":.03,"thickness":.02}])
             self.assertEqual(len(ctx["channels"]),1)
             return matplan(assign=[{"anchor_id":"HairFront/s3","material_id":"m"}],colors=[{"material_id":"m","key":"main","rgba":[.3,.2,.1,0]}])
-        result=asyncio.run(detail_fit(call,propose,"t",lambda n,r:records.append(n)))
+        task=detail_fit(call,propose,"t",lambda n,r:records.append(n))
+        if bad:
+            with self.assertRaisesRegex(RuntimeError,"unconfirmed"):asyncio.run(task)
+            self.assertFalse(state["clone"]);return
+        result=asyncio.run(task)
         self.assertEqual(result,{"affected":["HairFront"],"geometry_edits":3,"assignments":1,"color_edits":1})
         self.assertEqual(state["color"],[.3,.2,.1,1])
         self.assertTrue(state["guide"] and state["draw"] and state["clone"])
+    def test_extended_flow(self):self.extended_flow()
+    def test_procedural_unconfirmed(self):self.extended_flow(True)
 if __name__=="__main__":unittest.main()
