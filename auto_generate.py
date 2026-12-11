@@ -117,7 +117,7 @@ async def generate(image, out, host):
     save_json(out/"stage05-template.json",template)
     toolset=MCPToolset(StdioTransport(command=str(py),
         args=[str(UP/"launch.py"),"--lab",str(LAB),"--variant",template["variant"]],cwd=str(UP),env=env,
-        keep_alive=False),tool_error_behavior="error",timeout=1200)
+        keep_alive=False),tool_error_behavior="error",read_timeout=1200)
     async with toolset:
         from assembly import assemble
         from hair_fit import fit_hair,proposer
@@ -180,7 +180,9 @@ def main():
         from pydantic_ai.usage import UsageLimits
         from psd_tools import PSDImage
         from skimage.transform import PiecewiseAffineTransform, warp
-        print("Agent framework, PSD and UV warp library imports OK")
+        import sys
+        MCPToolset(StdioTransport(command=sys.executable,args=["-c","pass"],keep_alive=False),tool_error_behavior="error",read_timeout=1200)
+        print("Agent framework, MCP transport constructor, PSD and UV warp library imports OK")
         return
     if a.setup:
         with server() as (host,env):
