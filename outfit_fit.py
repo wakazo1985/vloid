@@ -3,7 +3,7 @@ import asyncio
 import math
 from pathlib import Path
 from collections import Counter
-from face_body_fit import payload,number,equal_value,save_json,request_image_json
+from face_body_fit import payload,number,equal_value,save_json,request_image_json,list_scoped_domain
 from hair_fit import checked,schema,STR,NUM,decode_previews,make_sheet,validate_shortlist
 
 def arr(items,n):return {"type":"array","items":items,"maxItems":n}
@@ -43,20 +43,7 @@ async def clothing_catalog(call,token):
     return unique_rows([p for p in all_rows if p.get("category") in SLOTS and p.get("owned") is True and not p.get("locked") and not p.get("catalog_only")],"id")
 
 async def scoped_parameters(call,token,domain,scope=None,category=None):
-    rows=[];offset=0
-    while True:
-        args={"domain":domain,"offset":offset,"limit":200}
-        if scope is not None:args["scope"]=scope
-        if category is not None:args["category"]=category
-        r=checked(await call("list_parameters",args),token)
-        if r.get("domain")!=domain or r.get("scope")!=scope:raise RuntimeError("Wrong parameter scope")
-        rows.extend(r["parameters"])
-        n=r.get("next_offset")
-        if n is None:
-            if r.get("total")!=len(rows):raise RuntimeError("Incomplete parameter catalog")
-            return rows
-        if type(n)!=int or n<=offset or n>10000:raise RuntimeError("Invalid parameter pagination")
-        offset=n
+    return await list_scoped_domain(call,domain,token,scope,category)
 
 def controls(rows,domain):
     out={}
