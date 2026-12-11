@@ -13,3 +13,6 @@ jobs:
       - name: Portable runtime and actual model load
         shell: powershell
         run: ./setup.ps1
+      - name: Anime upstream model load
+        shell: powershell
+        run: ./setup-anime.ps1
