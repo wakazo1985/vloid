@@ -163,14 +163,16 @@ async def generate(image, out, host, version=1):
         async def tracked(name,fn,call):
             stage={"face":"05","hair":"06","outfit":"07","texture":"08","texture_detail":"08"}[name]
             progress(stage)
-            result=await fn(call)
-            if name!="texture":progress(stage,stage)
-            return result
+            return await fn(call)
         stages={name:(lambda call,n=name,f=fn:tracked(n,f,call)) for name,fn in stages.items()}
-        assembly_report=await assemble(native_call,stages,out)
-        progress("10","09")
+        def verified(name):
+            stage={"face":"05","hair":"06","outfit":"07","texture_detail":"08"}.get(name)
+            if stage:progress(stage,stage)
+        assembly_report=await assemble(native_call,stages,out,on_verified=verified)
+        progress("09")
         if assembly_report["status"]!="assembly_readback_verified":
             raise RuntimeError("Native assembly incomplete")
+        progress("10","09")
         from review_fit import correct,detect,proposer as review_proposer
         source=json.loads((out/"evidence.json").read_text(encoding="utf8"))
         correction_report=await correct(native_call,
