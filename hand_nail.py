@@ -30,8 +30,11 @@ def bind_hand(reference,mapping,surface,images,lab):
     upstream=Path(lab).parent/"VRoid-Character-MCP"
     py=upstream/".venv/Scripts/python.exe"
     if not py.is_file():raise RuntimeError("Pinned upstream Python missing")
-    p=subprocess.run([str(py),"-c",BIND_CODE],input=json.dumps({"reference":reference,"mapping":mapping,"surface":surface,"images":images}),text=True,encoding="utf8",capture_output=True,cwd=upstream,timeout=120)
-    if p.returncode:raise RuntimeError("Native cap binding helper failed: "+p.stderr[-2000:])
+    import os
+    from detail_diagnostics import run_capture
+    folder=Path(os.environ["VLOID_JOB_DIR"]) if "VLOID_JOB_DIR" in os.environ else Path(lab)/"reviews"
+    p=run_capture(folder,"hand-nail",[str(py),"-c",BIND_CODE],input=json.dumps({"reference":reference,"mapping":mapping,"surface":surface,"images":images}),text=True,encoding="utf8",cwd=upstream,timeout=120)
+    if p.returncode:raise RuntimeError("Native cap binding helper failed: "+"see hand-nail logs")
     return json.loads(p.stdout)
 
 def nail_overlay(mapping,colors,lab):
