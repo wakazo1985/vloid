@@ -3,13 +3,13 @@ import json,os,re,time,uuid,subprocess,hashlib
 from pathlib import Path
 from job_diagnostics import utc,atomic_json
 
-SECRET=re.compile(r'(?i)^(authorization|api[-_]?key|access[-_]?token|refresh[-_]?token|password|cookie|secret|images?|image_data|base64|data_uri)$')
+SECRET=re.compile(r'(?i)^(authorization|api[-_]?key|access[-_]?token|refresh[-_]?token|password|cookie|secret|image_data|base64|data_uri)$')
 BLOB=re.compile(r'[A-Za-z0-9+/=_-]{256,}')
 def clean(value):
     if hasattr(value,"model_dump"):
         return clean(value.model_dump(by_alias=True,mode="json"))
     if isinstance(value,dict):
-        return {str(k):("[excluded]" if SECRET.fullmatch(str(k)) else clean(v)) for k,v in value.items()}
+        return {str(k):("[excluded]" if SECRET.fullmatch(str(k)) or (str(k).lower() in ("image","images","data") and (isinstance(v,(str,bytes)) or isinstance(v,list) and any(isinstance(x,str) and len(x)>256 for x in v))) else clean(v)) for k,v in value.items()}
     if isinstance(value,(tuple,list)):return [clean(v) for v in value]
     if isinstance(value,bytes):return {"excluded_binary_bytes":len(value),"sha256":hashlib.sha256(value).hexdigest()}
     if isinstance(value,str):
