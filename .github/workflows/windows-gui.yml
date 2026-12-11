@@ -6,6 +6,7 @@ on:
       - 'tests/roadmap02_hardware.py'
       - '*.py'
       - '*.ps1'
+      - '*.mjs'
       - '*.html'
       - 'requirements.txt'
       - '.github/workflows/windows-gui.yml'
@@ -24,7 +25,7 @@ jobs:
       - name: Assemble package
         shell: pwsh
         run: |
-          Copy-Item -Path *.py,*.ps1,index.html,requirements.txt,README.md -Destination dist/VLOID
+          Copy-Item -Path *.py,*.ps1,*.mjs,index.html,requirements.txt,README.md -Destination dist/VLOID
           Copy-Item -Path docs -Destination dist/VLOID/docs -Recurse
           New-Item -ItemType Directory -Force dist/VLOID/tests | Out-Null
           Copy-Item tests/roadmap02_hardware.py -Destination dist/VLOID/tests/
