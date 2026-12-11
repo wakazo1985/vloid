@@ -1,7 +1,7 @@
 """Stage 06 extended hair authoring using only pinned upstream MCP operations."""
 import asyncio
 import math
-from face_body_fit import payload,number,equal_value
+from face_body_fit import payload,number,equal_value,list_scoped_domain
 from hair_fit import checked,schema,STR,NUM,XYZ
 
 def array(items,n):return {"type":"array","items":items,"maxItems":n}
@@ -58,18 +58,7 @@ def validate_materials(plan,anchors,catalog,materials):
     return plan
 
 async def guide_values(call,token,category,scope):
-    args={"domain":"hair","category":category,"scope":scope}
-    rows=[];offset=0
-    while True:
-        r=checked(await call("list_parameters",{**args,"offset":offset,"limit":200}),token)
-        if r.get("domain")!="hair" or r.get("scope")!=scope:raise RuntimeError("Wrong guide scope")
-        rows.extend(r["parameters"])
-        n=r.get("next_offset")
-        if n is None:
-            if r.get("total")!=len(rows):raise RuntimeError("Incomplete guide catalog")
-            break
-        if type(n)!=int or n<=offset or n>10000:raise RuntimeError("Guide pagination invalid")
-        offset=n
+    rows=await list_scoped_domain(call,"hair",token,scope,category)
     result={}
     for key,typ,size in (("Position","vector3",3),("Rotation","quaternion",4),("Scale","vector3",3)):
         matches=[p for p in rows if p.get("id")=="hair/"+scope+"/guide/"+key and p.get("type")==typ and p.get("editable") is True and vector(p.get("value"),size)]
