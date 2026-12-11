@@ -63,43 +63,55 @@ export function createMeshMonitor(scene,joints){
  });
  const pairs=[];
  for(let i=0;i<meshes.length;i++)for(let j=i+1;j<meshes.length;j++)if(inventory[i].spring_influenced||inventory[j].spring_influenced)pairs.push({a:i,b:j,samples:0,neutral:null,intersecting_samples:0,new_intersection_samples:0,first_new_intersection:null,observations:[]});
- const errors=[],frames=[],cache=new Map();
+ const errors=[],frames=[],cache=new Map(),pairCache=new Map();
+ let geometryUpdates=0,geometryReuse=0,pairReuse=0;
+ const equal=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+ const state=m=>{m.skeleton?.update();return [...m.matrixWorld.elements,...(m.skeleton?.boneMatrices||[]),...(m.morphTargetInfluences||[]),m.geometry.attributes.position.version,m.geometry.index?.version??0];};
  const selfRows=inventory.filter(m=>m.spring_influenced).map(m=>({index:m.index,neutral:null,samples:0,new_intersection_samples:0,first_new_intersection:null}));
  function sample(driver,frame,mode='dynamic'){
   const required=new Set([...pairs.flatMap(p=>[p.a,p.b]),...selfRows.map(p=>p.index)]);
   const geometries=cache;
   try{
    for(const i of required){
-    let item=cache.get(i);
-    // StaticGeometryGenerator's diff cache does not track every morph or
-    // external skeleton update. Generate fresh posed positions every sample.
-    meshes[i].skeleton?.update();
+    let item=cache.get(i);const signature=state(meshes[i]);
+    if(item&&equal(item.signature,signature)){geometryReuse++;continue;}
+    geometryUpdates++;
+    // Rebuild posed positions on any actual matrix or morph change.
     const generator=new StaticGeometryGenerator(meshes[i]);
     generator.attributes=['position'];generator.useGroups=false;generator.applyWorldTransforms=true;
     if(!item){
      const g=generator.generate(),topo=topology(g),bvh=new MeshBVH(g,{indirect:true});
-     g.computeBoundingBox();item={g,topo,bvh};cache.set(i,item);
+     g.computeBoundingBox();item={g,topo,bvh,signature,revision:1};cache.set(i,item);
     }else{
-     generator.generate(item.g);item.g.computeBoundingBox();item.bvh.refit();
+     generator.generate(item.g);item.g.computeBoundingBox();item.bvh.refit();item.signature=signature;item.revision++;
     }
    }
    for(const p of pairs){
     const a=geometries.get(p.a),b=geometries.get(p.b);
-    const surface=a.bvh.intersectsGeometry(b.g,identity);
-    const enclosed=surface?'surface_intersects':containment(a,b);
-    const hit=surface||enclosed==='observed';
+    const key=p.a+':'+p.b;let test=pairCache.get(key);
+    if(test&&test.a===a.revision&&test.b===b.revision)pairReuse++;
+    else{
+     const disjoint=!a.g.boundingBox.intersectsBox(b.g.boundingBox);
+     const surface=!disjoint&&a.bvh.intersectsGeometry(b.g,identity);
+     const enclosed=surface?'surface_intersects':disjoint?'disjoint_bounds':containment(a,b);
+     test={a:a.revision,b:b.revision,surface,enclosed,hit:surface||enclosed==='observed'};pairCache.set(key,test);
+    }
+    const {surface,enclosed,hit}=test;
     if(driver==='neutral')p.neutral=hit;
     p.observations.push({driver,frame,mode,hit,surface,containment:enclosed});
     if(mode!=='control'){p.samples++;if(hit)p.intersecting_samples++;
     if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}}
    }
    for(const p of selfRows){
-    const item=cache.get(p.index),hit=selfIntersection(item.bvh,item.topo);
+    const item=cache.get(p.index);
+    if(item.selfRevision!==item.revision){item.selfHit=selfIntersection(item.bvh,item.topo);item.selfRevision=item.revision;}
+    const hit=item.selfHit;
     if(driver==='neutral')p.neutral=hit;
     if(mode!=='control'){p.samples++;if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}}
    }
    frames.push({driver,frame,mode});
-  }catch(error){errors.push({driver,frame,error:String(error)});}
+   return pairs.some(p=>p.observations.at(-1)?.hit&&p.neutral===false)||selfRows.some(p=>p.first_new_intersection?.driver===driver&&p.first_new_intersection?.frame===frame);
+  }catch(error){errors.push({driver,frame,error:String(error)});return true;}
  }
  function report(){
   for(const p of pairs){
@@ -110,7 +122,7 @@ export function createMeshMonitor(scene,joints){
     if(!controls.has(key))p.control_missing.push(entry);else if(controls.get(key))p.also_in_control.push(entry);else p.dynamic_only.push(entry);
    }
   }
-  return {engine:'three-mesh-bvh@0.9.8',inventory,pairs,self_intersections:selfRows,frames,errors,
+  return {engine:'three-mesh-bvh@0.9.8',inventory,pairs,self_intersections:selfRows,frames,errors,performance:{geometryUpdates,geometryReuse,pairReuse},
    status:errors.length?'failed':!pairs.length&&!selfRows.length?'no_cross_mesh_pairs':[...pairs,...selfRows].some(p=>p.new_intersection_samples)?'new_intersections_observed':[...pairs,...selfRows].some(p=>p.neutral)?'baseline_intersections_observed':'no_intersections_at_sampled_frames',
    scope:'Sampled cross-mesh triangle surface intersection with same-pose reset-spring control; neutral contacts may be intentional. Control is a diagnostic comparison, not proof of cause. Includes non-adjacent triangle self-intersection and closed-shell containment at tested points; open shells, baseline contacts and unsampled frames remain unclassified. Not a penetration-depth measurement.'};
  }
@@ -122,6 +134,6 @@ export function createMeshMonitor(scene,joints){
    status:jointTargets.every(j=>j.meshes.length)?'exported_joint_targets_observed':'unassociated_joints_present',
    scope:'Runtime object identity, hierarchy and positive vertex weights; native VRoid group ownership not inferred from names.'};
  }
- function dispose(){for(const item of cache.values())item.g.dispose();cache.clear();}
+ function dispose(){for(const item of cache.values())item.g.dispose();cache.clear();pairCache.clear();}
  return {sample,report,coverage,dispose};
 }

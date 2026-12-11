@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 const root=dirname(fileURLToPath(import.meta.url));
 const [file,reportPath,mode='standard']=process.argv.slice(2);
-if(!['standard','mapping','full'].includes(mode))throw Error('Unknown runtime mode');
+if(!['standard','mapping','physics','full'].includes(mode))throw Error('Unknown runtime mode');
 if(!file||!reportPath)throw Error('Expected VRM path and report path');
 const data=await readFile(file);
 const sha256=createHash('sha256').update(data).digest('hex');
@@ -38,6 +38,7 @@ try {
  await page.route('**/*',r=>r.request().url().startsWith(origin+'/')?r.continue():r.abort());
  await page.goto(origin);
  const report=await page.evaluate(async(mode)=>{
+  const started=performance.now(),timings={};
   const THREE=await import('three');
   const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
   const {VRMLoaderPlugin}=await import('@pixiv/three-vrm');
@@ -70,7 +71,7 @@ try {
     }
     const hex=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
     const world=new Float32Array(p.count*3),v=new THREE.Vector3();
-    for(let i=0;i<p.count;i++){o.getVertexPosition(i,v);o.localToWorld(v);world.set(v.toArray(),i*3);}
+    for(let i=0;i<p.count;i++){o.getVertexPosition(i,v);v.applyMatrix4(o.matrixWorld);world.set(v.toArray(),i*3);}
     const worldHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',world.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
     const used=new Set(),influence=b=>{for(let q=b;q;q=q.parent)for(const key of jointByBone.get(q)||[])used.add(key);};
     influence(o);const weighted=new Set();
@@ -87,12 +88,37 @@ try {
    return {joints:jointIdentities,meshes:rows,weighted_bones:[...boneRows.values()]};
   }
   const exportedInventory=await exportInventory();
+  timings.load_and_inventory_ms=performance.now()-started;
+  const springRun=async(full=false)=>{
+   const start=performance.now();
+   const {checkSprings}=await import('/spring-check.mjs');
+   const {createMeshMonitor}=await import('/mesh-check.mjs');
+   const monitor=createMeshMonitor(vrm.scene,[...(vrm.springBoneManager?.joints||[])]);
+   try{
+    vrm.springBoneManager?.reset();vrm.update(0);vrm.scene.updateMatrixWorld(true);
+    monitor.sample('neutral',0);
+    const spring=await checkSprings(vrm,gltf,version,monitor.sample,full);
+    const mesh_intersections=monitor.report(),spring_targets=monitor.coverage(spring.chains);
+    timings.spring_and_mesh_ms=performance.now()-start;
+    return {spring,mesh_intersections,spring_targets};
+   }finally{monitor.dispose();}
+  };
   if(mode==='mapping'){
    const joints=jointObjects;
    const rows=joints.map((j,index)=>({index,name:j.bone.name,child:j.child?.name??null,settings:{hit_radius:j.settings.hitRadius,drag:j.settings.dragForce,gravity:j.settings.gravityPower,stiffness:j.settings.stiffness,gravity_dir:j.settings.gravityDir.toArray()}}));
    const passed=rows.every(j=>Object.values(j.settings).flat().every(Number.isFinite));
    return {engine:'@pixiv/three-vrm',mode:'mapping',passed,spring:{joints:rows},export_inventory:exportedInventory,scope:'Loaded native export settings only; no dynamics, rig or mesh acceptance'};
   }
+  if(mode==='physics'){
+   const {inspectSkin}=await import('/rig-check.mjs');
+   const skins=[];vrm.scene.traverse(o=>{if(o.isSkinnedMesh)skins.push(o)});
+   const t=performance.now(),skin=inspectSkin(skins);
+   timings.skin_structure_ms=performance.now()-t;
+   const physics=await springRun();
+   const passed=skin.passed&&physics.spring.structure_passed&&['observed','no_springs_declared'].includes(physics.spring.motion_status)&&physics.mesh_intersections.errors.length===0;
+   return {engine:'@pixiv/three-vrm',mode,passed,rig:{passed:skin.passed,scope:'Skin structure only; final full rig/face check separate'},export_inventory:exportedInventory,...physics,timings,scope:'Actual native export spring/mesh trial'};
+  }
+  const faceStart=performance.now();
   const facial=checkExpressions(vrm,objects,version);
   const expressionTrials=facial.trials;
   const faceEvidence=[];
@@ -127,16 +153,12 @@ try {
    }finally{manager.resetValues();if(gaze){gaze.yaw=0;gaze.pitch=0;gaze.autoUpdate=oldAuto;}vrm.update(1/60);scene.remove(vrm.scene);renderer.dispose();}
   }catch(err){faceRender={status:'failed',error:String(err)};}
 
+  timings.face_ms=performance.now()-faceStart;
+  const rigStart=performance.now();
   const {checkRig}=await import('/rig-check.mjs');
-  const {checkSprings}=await import('/spring-check.mjs');
   const rig=checkRig(vrm,version,gltf.parser.json.extensions?.VRM?.humanoid?.humanBones||[]);
-  const {createMeshMonitor}=await import('/mesh-check.mjs');
-  const meshMonitor=createMeshMonitor(vrm.scene,[...(vrm.springBoneManager?.joints||[])]);
-  vrm.springBoneManager?.reset();vrm.update(0);vrm.scene.updateMatrixWorld(true);
-  meshMonitor.sample('neutral',0);
-  const spring=await checkSprings(vrm,gltf,version,meshMonitor.sample,mode==='full');
-  const mesh_intersections=meshMonitor.report();
-  const spring_targets=meshMonitor.coverage(spring.chains);meshMonitor.dispose();
+  timings.rig_ms=performance.now()-rigStart;
+  const {spring,mesh_intersections,spring_targets}=await springRun(mode==='full');
   const arm=vrm.humanoid.getNormalizedBoneNode('leftUpperArm');
   const raw=vrm.humanoid.getRawBoneNode('leftUpperArm');
   const base=arm.quaternion.clone(),rawBase=raw.quaternion.clone();
@@ -161,7 +183,7 @@ try {
     }
   }
   head.quaternion.copy(headBase);vrm.update(1/60);
-  return {engine:'@pixiv/three-vrm',meshes,skinned,materials,morphs,missing,export_inventory:exportedInventory,
+  return {engine:'@pixiv/three-vrm',mode,timings,meshes,skinned,materials,morphs,missing,export_inventory:exportedInventory,
     expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,face_render:faceRender,face_evidence:faceEvidence,
     rig,spring,mesh_intersections,spring_targets,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,
@@ -181,7 +203,8 @@ try {
   }
  }
  report.sha256=sha256;
- if(mode!=='mapping')report.scope='Actual loader, facial morphs, individual humanoid bone and skin checks, per-chain spring motion; not collision certification or native target coverage';
+ if(mode==='standard'||mode==='full')report.scope='Actual loader, facial morphs, individual humanoid bone and skin checks, per-chain spring motion; not collision certification or native target coverage';
+ console.log('Runtime timings:',JSON.stringify(report.timings||{}));
  await writeFile(reportPath,JSON.stringify(report,null,2));
  if(!report.passed)process.exitCode=4;
 }catch(err){

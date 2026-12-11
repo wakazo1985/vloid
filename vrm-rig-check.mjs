@@ -46,7 +46,10 @@ export function checkRig(vrm,version,legacyLimits=[]){
  const names=[...new Set([...requiredNames,...Object.values(VRMHumanBoneName),...Object.keys(h.rawHumanBones)])];
  const pose=h.getNormalizedPose(),combined=[];
  const refresh=()=>{h.update();scene.updateMatrixWorld(true);};
- const position=({mesh,index})=>mesh.localToWorld(mesh.getVertexPosition(index,new Vector3()));
+ const position=({mesh,index},v)=>mesh.getVertexPosition(index,v).applyMatrix4(mesh.matrixWorld);
+ const v=new Vector3();
+ const capture=refs=>{const result=new Float64Array(refs.length*3);let finite=true;for(let i=0;i<refs.length;i++){position(refs[i],v);finite&&=finiteVector(v);result[i*3]=v.x;result[i*3+1]=v.y;result[i*3+2]=v.z;}return {result,finite};};
+ const compare=(refs,baseline)=>{let max=0,invalid=0;for(let i=0;i<refs.length;i++){position(refs[i],v);if(!finiteVector(v)){invalid++;continue;}const d=Math.hypot(v.x-baseline[i*3],v.y-baseline[i*3+1],v.z-baseline[i*3+2]);if(!Number.isFinite(d))invalid++;else max=Math.max(max,d);}return {max,invalid};};
  const descendant=(node,parent)=>{for(let p=node;p;p=p.parent)if(p===parent)return true;return false;};
  try{
   refresh();
@@ -60,18 +63,16 @@ export function checkRig(vrm,version,legacyLimits=[]){
     weighted+=skin.weightsByBone.get(bone);
     for(const ref of list){let set=seen.get(ref.mesh);if(!set){set=new Set();seen.set(ref.mesh,set);}if(!set.has(ref.index)){set.add(ref.index);refs.push(ref);}}
    }
-   const baseline=refs.map(position);
+   const baseline=capture(refs);
    const axesResults=[];
    for(const axis of axes){
     normalized.quaternion.copy(base).multiply(new Quaternion().setFromAxisAngle(axis,.25));refresh();
-    const changed=refs.map(position);
-    const moved=changed.reduce((m,v,i)=>Math.max(m,v.distanceTo(baseline[i])),0);
+    const changed=compare(refs,baseline.result),moved=changed.max;
     const rawRotation=angle(rawBase,raw.quaternion);
     normalized.quaternion.copy(base);refresh();
     const restored=angle(rawBase,raw.quaternion);
-    const restoredVertices=refs.map(position);
-    const restoreError=restoredVertices.reduce((m,v,i)=>Math.max(m,v.distanceTo(baseline[i])),0);
-    const finite=[rawRotation,restored,moved,restoreError].every(Number.isFinite)&&[...baseline,...changed,...restoredVertices].every(finiteVector);
+    const restoredVertices=compare(refs,baseline.result),restoreError=restoredVertices.max;
+    const finite=[rawRotation,restored,moved,restoreError].every(Number.isFinite)&&baseline.finite&&!changed.invalid&&!restoredVertices.invalid;
     axesResults.push({axis:axis.toArray(),raw_rotation:rawRotation,raw_restored:restored,max_vertex_motion:moved,vertex_restore_error:restoreError,finite});
    }
    const rotation=axesResults.every(t=>t.finite&&t.raw_rotation>.01&&t.raw_restored<.001&&t.vertex_restore_error<1e-5);
@@ -83,7 +84,7 @@ export function checkRig(vrm,version,legacyLimits=[]){
    if(!passed)failures.push('Bone motion/restore failed: '+name);
   }
   const all=meshes.flatMap(mesh=>Array.from({length:mesh.geometry.attributes.position.count},(_,index)=>({mesh,index})));
-  const base=all.map(position);
+  const base=capture(all);
   for(const [label,roles] of [
    ['upper_body',['spine','chest','neck','head','leftUpperArm','rightUpperArm','leftLowerArm','rightLowerArm','leftHand','rightHand']],
    ['lower_body',['hips','leftUpperLeg','rightUpperLeg','leftLowerLeg','rightLowerLeg','leftFoot','rightFoot']],
@@ -94,10 +95,9 @@ export function checkRig(vrm,version,legacyLimits=[]){
     const node=h.getNormalizedBoneNode(name);if(!node)continue;
     node.quaternion.multiply(new Quaternion().setFromAxisAngle(axes[i%3],(i%2?-.35:.35)));driven.push(name);
    }
-   refresh();let invalid=0,maxMotion=0;
-   for(const [i,ref] of all.entries()){const p=position(ref);if(!finiteVector(p))invalid++;else maxMotion=Math.max(maxMotion,p.distanceTo(base[i]));}
-   h.setNormalizedPose(pose);refresh();let maxRestore=0;
-   for(const [i,ref] of all.entries()){const p=position(ref);if(!finiteVector(p))invalid++;else maxRestore=Math.max(maxRestore,p.distanceTo(base[i]));}
+   refresh();const changed=compare(all,base.result),maxMotion=changed.max;
+   h.setNormalizedPose(pose);refresh();const restored=compare(all,base.result),maxRestore=restored.max;
+   const invalid=changed.invalid+restored.invalid+(base.finite?0:1);
    combined.push({label,driven,vertices:all.length,invalid,maxMotion,maxRestore,status:!driven.length?'not_available':invalid||maxRestore>1e-5?'failed':'observed'});
    if(invalid||maxRestore>1e-5)failures.push('Combined pose failed: '+label);
   }

@@ -129,7 +129,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if report.exists():raise RuntimeError("Runtime report already exists")
     with (out/"stage12-vrm-runtime.log").open("wb") as log:
         subprocess.run([str(node),str(script),str(vrm),str(report)],cwd=dest,
-            env={**env,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browsers")},stdout=log,stderr=subprocess.STDOUT,timeout=300,check=True)
+            env={**env,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browsers")},stdout=log,stderr=subprocess.STDOUT,timeout=1200,check=True)
     r=json.loads(report.read_text(encoding="utf8"))
     if r.get("sha256")!=expected or digest(vrm)!=expected or r.get("passed") is not True:
         raise RuntimeError("VRM runtime report invalid")

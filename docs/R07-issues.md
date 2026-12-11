@@ -33,6 +33,6 @@
 | 07-27 | 完全復旧 | partial |
 | 07-28 | 貫通解消実証 | native_unverified |
 | 07-29 | 未照合時の合否 | implemented |
-| 07-30 | 時間・タイムアウト | partial |
+| 07-30 | 時間・タイムアウト | partial — 実測超過確認、試行専用モードとキャッシュ実装、再計測未確認 |
 
 implemented = コードあり・最新CI未確認。native_unverified = 実機未確認。partial = 一部対応。sample_failure = 公開モデルで不合格観測。open = 未解決。
