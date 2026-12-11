@@ -17,8 +17,11 @@ def native_pid(state):
 def layer_state(row):
     return {k:row.get(k) for k in ("layer_id","Name","Opacity","Visibility","CompositionMode","AlphaLocked")}
 
-def layer_digest(row):
-    return hashlib.sha256(json.dumps(layer_state(row),sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest()
+def metadata_digest(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest()
+
+def layer_digest(row):return metadata_digest(layer_state(row))
+def stack_digest(rows):return metadata_digest([layer_state(row) for row in rows])
 
 async def raster_snapshot(call,token,lab):
     r=checked(await call("list_texture_regions",{"expected_model":token}),token)
@@ -38,6 +41,8 @@ async def raster_snapshot(call,token,lab):
             layers=[]
             if image.get("order")!="bottom_to_top":raise RuntimeError("Native layer order not confirmed")
             if image["image_id"]!=json.dumps(image["image"],separators=(",",":"),ensure_ascii=False):raise RuntimeError("Native image identity mismatch")
+            if any(lid not in rows for lid in image["layer_ids"]):raise RuntimeError("Unknown image layer")
+            if image.get("stack_sha256")!=stack_digest([rows[lid] for lid in image["layer_ids"]]):raise RuntimeError("Native layer stack digest mismatch")
             for lid in image["layer_ids"]:
                 if lid in seen or lid not in rows:raise RuntimeError("Ambiguous layer membership")
                 seen.add(lid)
