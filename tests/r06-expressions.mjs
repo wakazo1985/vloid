@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import * as THREE from 'three';
+import {VRMExpression,VRMExpressionManager,VRMExpressionMorphTargetBind,VRMLookAt,VRMLookAtExpressionApplier,VRMLookAtRangeMap} from '@pixiv/three-vrm';
+import {checkExpressions} from '../vrm-expression-check.mjs';
+
+const names=['aa','ih','ou','ee','oh','blink','blinkLeft','blinkRight','happy','angry','sad','relaxed','surprised','lookLeft','lookRight','lookUp','lookDown'];
+function fixture({version=1,omit=[],sharedBlink=false,zero=[],override=true}={}){
+ const manager=new VRMExpressionManager();
+ const mesh=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial());
+ mesh.morphTargetInfluences=names.map(()=>0);
+ for(const [i,name] of names.entries()){
+  if(omit.includes(name)||version===0&&name==='surprised')continue;
+  const expression=new VRMExpression(name);
+  expression.isBinary=name==='blinkLeft';
+  if(override&&name==='happy'){expression.overrideBlink='block';expression.overrideMouth='blend';expression.overrideLookAt='block';}
+  if(override&&name==='angry')expression.isBinary=true;
+  expression.addBind(new VRMExpressionMorphTargetBind({primitives:[mesh],index:sharedBlink&&name==='blinkRight'?names.indexOf('blinkLeft'):i,weight:zero.includes(name)?0:1}));
+  manager.registerExpression(expression);
+ }
+ const head=new THREE.Object3D();
+ const humanoid={getRawBoneNode:n=>n==='head'?head:null};
+ const map=new VRMLookAtRangeMap(30,1);
+ const lookAt=new VRMLookAt(humanoid,new VRMLookAtExpressionApplier(manager,map,map,map,map));
+ const vrm={expressionManager:manager,humanoid,lookAt,update:dt=>{lookAt.update(dt);manager.update();}};
+ return {vrm,mesh,version,run:()=>checkExpressions(vrm,[mesh],version)};
+}
+test('VRM1 facial motions, binary threshold, mixed override and gaze',()=>{
+ const f=fixture();const r=f.run();
+ assert.equal(r.passed,true,JSON.stringify(r));
+ assert.equal(r.required.length,13);assert.equal(r.mixed.length,10);
+ assert.equal(r.look_at.trials.length,4);
+ const happy=r.mixed.find(t=>t.emotion==='happy'&&t.weight===.5);
+ assert.equal(happy.mouth_multiplier,.5);assert.equal(happy.blink_multiplier,0);
+ assert.ok(f.mesh.morphTargetInfluences.every(x=>x===0));
+});
+test('VRM0 normalized preset set omits surprised',()=>{
+ const r=fixture({version:0,override:false}).run();assert.equal(r.passed,true,JSON.stringify(r));assert.equal(r.required.length,12);
+});
+test('missing or zero mouth must fail even when all other expressions move',()=>{
+ for(const f of [fixture({omit:['ou']}),fixture({zero:['oh']})])assert.equal(f.run().passed,false);
+});
+test('same left/right blink fails',()=>assert.equal(fixture({sharedBlink:true}).run().passed,false));
+test('missing eye direction fails',()=>assert.equal(fixture({omit:['lookUp']}).run().passed,false));
+test('actual nonrestoring or incorrect blend response fails',()=>{
+ const f=fixture();const update=f.vrm.update;
+ f.vrm.update=dt=>{update(dt);if(f.vrm.expressionManager.getValue('aa')===1&&f.vrm.expressionManager.getValue('happy')===.5)f.mesh.morphTargetInfluences[0]=1;};
+ assert.equal(f.run().passed,false);
+});
