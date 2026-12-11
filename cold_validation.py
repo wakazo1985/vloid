@@ -57,8 +57,56 @@ async def raster_snapshot(call,token,lab):
             if key in images:raise RuntimeError("Duplicate editable image")
             images[key]=layers
         if seen!=set(rows):raise RuntimeError("Unmapped raster layer")
-        result[rid]={"part":reg["part"],"native_type":reg["native_type"],"images":images}
+        result[rid]={"part":reg["part"],"native_type":reg["native_type"],"bindings":reg.get("image_bindings",[]),"images":images}
     return result
+
+def compare_rasters(before,after):
+    """Re-enumerate saved resource IDs; never remap by appearance alone.
+    Only unique native slots with the same ordered metadata and exact pixels
+    may be matched. Unbound or ambiguous changed identifiers fail closed.
+    """
+    changes=[]
+    def pair(a,b,match,where):
+        if len(a)!=len(b):raise RuntimeError("Raster count mismatch: "+where)
+        result=[];remaining=set(b)
+        for k in a:
+            if k in remaining:
+                result.append((k,k));remaining.remove(k)
+        for k in a:
+            if k in b:continue
+            choices=[j for j in remaining if match(k,a[k],j,b[j])]
+            if len(choices)!=1:raise RuntimeError("Ambiguous raster identity: "+where+"/"+k)
+            j=choices[0];remaining.remove(j);result.append((k,j))
+            changes.append({"scope":where,"before":k,"after":j})
+        if remaining:raise RuntimeError("Unmatched raster identities")
+        return result
+    def binding_key(region):
+        rows=region.get("bindings",[])
+        return sorted(json.dumps(x,sort_keys=True,ensure_ascii=False) for x in rows)
+    def region_match(k,a,j,b):
+        return bool(binding_key(a)) and (a["native_type"],a["part"],binding_key(a))==(b["native_type"],b["part"],binding_key(b))
+    for rid,new_rid in pair(before,after,region_match,"region"):
+        a,b=before[rid],after[new_rid]
+        same(a["native_type"],b["native_type"],"native_type");same(a["part"],b["part"],"part")
+        same(binding_key(a),binding_key(b),"image_bindings")
+        def image_match(k,x,j,y):
+            old,new=json.loads(k),json.loads(j)
+            native=old.get("image_id")
+            if not native or native!=new.get("image_id"):return False
+            # Native EditableElements binding must identify this image exactly.
+            bindings=[r for r in a.get("bindings",[]) if r.get("image_id")==native and r.get("native_key")]
+            return len(bindings)==1
+        for key,new_key in pair(a["images"],b["images"],image_match,"image/"+rid):
+            x,y=a["images"][key],b["images"][new_key]
+            if len(x)!=len(y):raise RuntimeError("Raster stack length mismatch")
+            for i,(p,q) in enumerate(zip(x,y)):
+                same({k:v for k,v in p.items() if k!="id"},{k:v for k,v in q.items() if k!="id"},"raster/"+rid+"/"+str(i))
+                if p["id"]!=q["id"]:
+                    # A node ID may change, but the exact image and stack position,
+                    # layer metadata and pixels must all be preserved.
+                    if any(r["id"]==p["id"] for r in y) or any(r["id"]==q["id"] for r in x):raise RuntimeError("Raster layer identity reordered")
+                    changes.append({"scope":"layer/"+rid+"/"+key+"/"+str(i),"before":p["id"],"after":q["id"]})
+    return changes
 
 async def prepare_cold(call,out,lab):
     initial=await status(call);token=initial["model_token"];pid=native_pid(initial)
@@ -82,7 +130,9 @@ async def verify_cold(call,out,lab,before,exit_receipt,expected_hash):
         after={"parameters":await collect(call,token),"textures":await raster_snapshot(call,token,lab),
                "rig":await body_reference(call,token,out,lab,"cold-after")}
         save_json(out/"stage12-cold-after.json",after)
-        same(before,after,"cold_reopen")
+        same(before["parameters"],after["parameters"],"cold_parameters")
+        same(before["rig"],after["rig"],"cold_rig")
+        report["raster_id_remapping"]=compare_rasters(before["textures"],after["textures"])
         await capture(call,token,lab,out,"cold-reopen")
         if digest(path)!=expected_hash or digest(out/path.name)!=expected_hash:raise RuntimeError("Saved VROID changed")
         report.update(status="cold_reopen_verified",prior_pid=exit_receipt["pid"],new_pid=pid,new_model_token=token,
