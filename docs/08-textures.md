@@ -37,3 +37,6 @@ Qwen3-VLの実推論試験 run 48756130957 は確認時点でモデル準備中�
 - 以前の回帰CI 48762725309 は全体成功。scikit-image実変形の追加5件を含むUVテスト15件のステップは run 48763503816 / job 149909190908 で合格。手爪マスク2件追加後の全17件のCI run 48763766664 は確認時点で未確定。
 - 参考: https://scikit-image.org/docs/0.25.x/api/skimage.transform.html ; https://scikit-image.org/docs/stable/auto_examples/transform/plot_piecewise_affine.html ; https://vroid.pixiv.help/hc/ja/articles/4405430561817
 - 実装した転写機能と実機再現の精度は区別する。Qwenの実画像推論、手爪のネイティブ対応、髪の実UV、画像にない背面の生成は未確認または未対応。工程08の個別検証は全17件のCI結果を確認して判定する。
+
+## 個別検証の最終結果
+CI run 48763766664 / job 149910104782 の構文・UV関連テスト17件のステップは成功。実機での転写・見た目・Qwen実推論は未確認。個別実装・模擬検証の範囲を閉じ、残件を10/14へ引き継ぐ。全体CIは確認時点で実行中。
