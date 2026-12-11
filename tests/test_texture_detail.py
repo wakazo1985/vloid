@@ -31,7 +31,8 @@ class ExtendedUVTests(unittest.TestCase):
         for field,value in (("radius",.5),("points",[[2,0]]),("color",[1,0,0,2]),("mirror_x",1)):
             m=mark();m[field]=value
             with self.assertRaises(ValueError):validate_marks({"marks":[m],"note":""})
-    def test_overlay_import_fixture(self):
+    def overlay_fixture(self,kind,bad=False):
+        part="Cheek" if kind=="makeup" else "BodySkin"
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);lab=root/"lab";out=root/"out";out.mkdir()
             (lab/"reviews").mkdir(parents=True);(lab/"saves").mkdir()
@@ -45,20 +46,31 @@ class ExtendedUVTests(unittest.TestCase):
             async def call(name,args):
                 b={"model_token":"t"}
                 if name=="get_status":return {**b,"mode":"copy"}
-                if name=="list_texture_regions":return {**b,"regions":[{"region_id":"r","native_type":"native/Cheek","editor_mode":"Face","part":"Cheek"}]}
+                if name=="list_texture_regions":return {**b,"regions":[{"region_id":"r","native_type":"native/"+part,"editor_mode":"Face","part":part}]}
                 if name=="inspect_hair_materials":return {**b,"membership_complete":True,"materials":[]}
                 if name in ("open_texture_editor","close_texture_editor"):return {**b,"settled":True}
-                if name=="inspect_texture_canvas":return {**b,"region_id":"r","current_group_type":"native/Cheek","images":[{"image_id":"im","image":image}]}
+                if name=="inspect_texture_canvas":return {**b,"region_id":"r","current_group_type":"native/"+part,"images":[{"image_id":"im","image":image}]}
                 if name=="list_texture_layers":return {**b,"region_id":"r","layers":[base,new] if state["painted"] else [base],"images":[{"image_id":"im","layer_ids":["l","n"] if state["painted"] else ["l"]}]}
-                if name=="export_makeup_region_mask":return {**b,"mask_id":"m","manifest_sha256":"x","mask_path":str(mask),"mask_png_sha256":digest(mask)}
-                if name=="preview_makeup_marks":return {**b,"filename":"preview.png","png_sha256":digest(png)}
-                if name=="paint_makeup_marks":
+                if name in ("export_makeup_region_mask","export_body_paint_mask"):return {**b,"mask_id":"m","manifest_sha256":"x","mask_path":str(mask),"mask_png_sha256":digest(mask)}
+                if name=="inspect_toenail_targets":return {**b,"separable":True,"targets":[{"id":"nail"}],"map_id":"m","manifest_sha256":"x"}
+                if name==("preview_toenail_color" if kind=="toenail" else "preview_"+kind+"_marks"):return {**b,"filename":"preview.png","png_sha256":digest(png)}
+                if name==("paint_toenail_color" if kind=="toenail" else "paint_"+kind+"_marks"):
                     state["painted"]=True
-                    return {**b,"preview":{"png_sha256":digest(png)},"native_import":{**b,"settled":True,"promoted_to_top":True,"layer":new}}
+                    return {**b,"preview":{"png_sha256":"bad" if bad else digest(png)},"native_import":{**b,"settled":True,"promoted_to_top":True,"layer":new}}
                 if name=="export_texture_layer":return {**b,"path":str(exported),"sha256":digest(exported)}
                 raise AssertionError(name)
             def propose(kind,ctx,image=None):
-                return {"extended":{"regions":["r"],"hair":[],"toenails":False,"handnails":False,"note":""},"marks":{"marks":[mark()],"note":""}}[kind]
-            r=asyncio.run(extend_textures(call,propose,out,lab,{}))
+                return {"extended":{"regions":["r"],"hair":[],"toenails":kind=="toenail","handnails":False,"note":""},"marks":{"marks":[] if kind=="toenail" else [mark()],"note":""},"nails":{"nails":[{"id":"nail","color":[1,0,0,1]}],"note":""}}[kind]
+            task=extend_textures(call,propose,out,lab,{})
+            if bad:
+                with self.assertRaisesRegex(RuntimeError,"preview"):asyncio.run(task)
+                return
+            r=asyncio.run(task)
             self.assertEqual(r["status"],"native_uv_values_verified");self.assertEqual(r["edited_layers"],1)
+    def test_overlay_import_fixture(self):self.overlay_fixture("makeup")
+    def test_body_marks_fixture(self):self.overlay_fixture("body")
+    def test_toenail_fixture(self):self.overlay_fixture("toenail")
+    def test_mismatched_previews(self):
+        for kind in ("makeup","body","toenail"):
+            with self.subTest(kind=kind):self.overlay_fixture(kind,True)
 if __name__=="__main__":unittest.main()
