@@ -10,7 +10,7 @@ sys.path.insert(0,str(ROOT))
 from auto_generate import server, MODEL
 
 async def run(host):
-    import httpx
+    import httpx2 as httpx
     from PIL import Image
     from pydantic_ai import Agent, BinaryContent
     from pydantic_ai.models.openai import OpenAIChatModel
