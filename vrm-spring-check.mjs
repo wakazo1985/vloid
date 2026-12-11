@@ -3,6 +3,15 @@ import {Vector3,Quaternion} from 'three';
 const angle=(a,b)=>a.clone().normalize().angleTo(b.clone().normalize());
 const finite=a=>a.every(Number.isFinite);
 const EPS=.001;
+// Use the actual three-vrm collision distance API; do not duplicate its solver.
+export function measureJointColliders(j){
+ const point=j.child?j.child.getWorldPosition(new Vector3()):j.bone.localToWorld(j.initialLocalChildPosition.clone());
+ const colliders=[...new Set(j.colliderGroups.flatMap(g=>g.colliders))];
+ return colliders.map(c=>{
+  const distance=c.shape.calculateCollision(c.colliderMatrix,point,j.settings.hitRadius,new Vector3());
+  return {name:c.name,type:c.shape.type,distance:Number.isFinite(distance)?distance:null};
+ });
+}
 export async function checkSprings(vrm,gltf,version){
  const manager=vrm.springBoneManager,joints=[...(manager?.joints||[])],h=vrm.humanoid,scene=vrm.scene;
  const ext=gltf.parser.json.extensions||{};
@@ -42,12 +51,12 @@ export async function checkSprings(vrm,gltf,version){
   const values=[s.hitRadius,s.dragForce,s.gravityPower,s.stiffness,...s.gravityDir.toArray()];
   const valid=finite(values)&&s.hitRadius>=0&&s.dragForce>=0&&s.dragForce<=1&&s.stiffness>=0;
   if(!valid)failures.push('Invalid spring settings: '+i);
-  return {index:i,name:j.bone.name,child:j.child?.name??null,settings:{hit_radius:s.hitRadius,drag:s.dragForce,gravity:s.gravityPower,stiffness:s.stiffness,gravity_dir:s.gravityDir.toArray()},collider_groups:j.colliderGroups.length,settings_valid:valid,max_rotation:0,max_tail_displacement:0,max_final_step:0,finite:true};
+  return {index:i,name:j.bone.name,child:j.child?.name??null,settings:{hit_radius:s.hitRadius,drag:s.dragForce,gravity:s.gravityPower,stiffness:s.stiffness,gravity_dir:s.gravityDir.toArray()},collider_groups:j.colliderGroups.length,settings_valid:valid,max_rotation:0,max_tail_displacement:0,max_final_step:0,finite:true,collision_samples:0,penetrating_samples:0,max_penetration:0,invalid_collision_samples:0,collider_trials:[]};
  });
  const original=h.getNormalizedPose();
  const axis=new Vector3(0,0,1),y=new Vector3(0,1,0),v=new Vector3(1,0,0);
  const update=dt=>{vrm.update(dt);scene.updateMatrixWorld(true);};
- const tip=j=>(j.child||j.bone).getWorldPosition(new Vector3());
+ const tip=j=>j.child?j.child.getWorldPosition(new Vector3()):j.bone.localToWorld(j.initialLocalChildPosition.clone());
  try{
   for(const name of ['head','spine','hips']){
    const node=h.getNormalizedBoneNode(name);if(!node)continue;
@@ -65,6 +74,14 @@ export async function checkSprings(vrm,gltf,version){
      r.max_rotation=Math.max(r.max_rotation,rot);
      r.max_tail_displacement=Math.max(r.max_tail_displacement,dist);
      if(frame>=230)r.max_final_step=Math.max(r.max_final_step,step);
+     for(const [index,c] of measureJointColliders(joints[i]).entries()){
+      const t=r.collider_trials[index]??(r.collider_trials[index]={index,name:c.name,type:c.type,samples:0,penetrating_samples:0,max_penetration:0,invalid_samples:0});
+      t.samples++;r.collision_samples++;
+      if(c.distance===null){t.invalid_samples++;r.invalid_collision_samples++;continue;}
+      if(c.distance<-.001){t.penetrating_samples++;r.penetrating_samples++;}
+      t.max_penetration=Math.max(t.max_penetration,-c.distance);
+      r.max_penetration=Math.max(r.max_penetration,-c.distance);
+     }
      last[i].copy(q);
     }
    }
@@ -75,16 +92,20 @@ export async function checkSprings(vrm,gltf,version){
   r.motion=r.finite&&r.max_rotation>EPS?'observed':r.finite?'unconfirmed':'invalid';
   r.settled=r.finite&&r.max_final_step<.01;
   if(!r.finite)failures.push('Nonfinite spring joint '+r.index);
+  if(r.invalid_collision_samples)failures.push('Nonfinite collider distance '+r.index);
+  r.collision_status=r.invalid_collision_samples?'invalid':!r.collision_samples?'no_colliders':r.penetrating_samples?'penetration_observed':'no_penetration_over_1mm_observed';
  }
  for(const s of chains){
   s.motion_observed=s.runtime_indices.filter(i=>rows[i].motion==='observed').length;
   s.unconfirmed=s.runtime_indices.filter(i=>rows[i].motion!=='observed');
   s.unsettled=s.runtime_indices.filter(i=>!rows[i].settled);
+  s.collision_status=s.runtime_indices.some(i=>rows[i].collision_status==='invalid')?'invalid':s.runtime_indices.some(i=>rows[i].collision_status==='penetration_observed')?'penetration_observed':s.runtime_indices.every(i=>rows[i].collision_samples>0)?'no_penetration_over_1mm_observed':'coverage_incomplete';
   s.motion_status=s.runtime_indices.length&&s.unconfirmed.length===0&&s.unsettled.length===0?'observed':'unconfirmed';
  }
  const colliders=(manager?.colliders||[]).map((c,index)=>({index,name:c.name,shape:c.shape?.constructor?.name||'unknown',finite:c.matrixWorld.elements.every(Number.isFinite)}));
  if(colliders.some(c=>!c.finite))failures.push('Invalid collider transform');
  return {version,chains,joints:rows,colliders,failures,structure_passed:!failures.length,
   motion_status:!chains.length?'no_springs_declared':chains.every(s=>s.motion_status==='observed')?'observed':'unconfirmed',
-  scope:'Actual engine updates at 60Hz, three pose drivers, per-joint/chain response and settling proxy. No claim of collision-free motion; target hair/clothing/accessory ownership and static exemptions require native evidence.'};
+  collision_threshold_m:0.001,collision_scope:'Per-frame spring tail sphere versus configured runtime colliders using three-vrm calculateCollision. Not mesh-to-mesh penetration.',
+  scope:'Actual engine updates at 60Hz, three pose drivers, per-joint/chain response, settling and collider distance. Native target ownership and mesh-level penetration remain separate.'};
 }

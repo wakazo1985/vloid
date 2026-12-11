@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as THREE from 'three';
 import {inspectSkin,checkRig} from '../vrm-rig-check.mjs';
-import {checkSprings} from '../vrm-spring-check.mjs';
-import {VRMHumanoid,VRMSpringBoneManager,VRMSpringBoneJoint} from '@pixiv/three-vrm';
+import {checkSprings,measureJointColliders} from '../vrm-spring-check.mjs';
+import {VRMHumanoid,VRMSpringBoneManager,VRMSpringBoneJoint,VRMSpringBoneCollider,VRMSpringBoneColliderShapeSphere,VRMSpringBoneColliderShapeCapsule} from '@pixiv/three-vrm';
 function skinFixture(){
  const scene=new THREE.Group(),bone=new THREE.Bone();
  bone.name='root';scene.add(bone);
@@ -52,4 +52,17 @@ test('real Three.js spring manager resolves adjacent head/tail pair',async()=>{
  const vrm={scene,humanoid,springBoneManager:manager,update:dt=>{scene.updateMatrixWorld(true);manager.update(dt)}};
  const parser={json:{extensions:{VRMC_springBone:{springs:[{joints:[{node:0},{node:1}]}]}}},getDependency:async(_,i)=>[bone,tail][i]};
  const r=await checkSprings(vrm,{parser},1);assert.equal(r.structure_passed,true,JSON.stringify(r));assert.equal(r.joints.length,1);assert.deepEqual(r.chains[0].runtime_indices,[0]);assert.equal(r.joints[0].finite,true);assert.equal(r.joints[0].motion,'observed');
+});
+
+test('upstream sphere and capsule distance detect penetrating and clear spring tails',()=>{
+ const root=new THREE.Object3D(),bone=new THREE.Object3D(),tail=new THREE.Object3D();
+ root.add(bone);bone.add(tail);tail.position.x=.05;
+ const sphere=new VRMSpringBoneCollider(new VRMSpringBoneColliderShapeSphere({radius:.1}));
+ const capsule=new VRMSpringBoneCollider(new VRMSpringBoneColliderShapeCapsule({radius:.1,tail:new THREE.Vector3(0,.2,0)}));
+ root.add(sphere,capsule);root.updateMatrixWorld(true);
+ const j=new VRMSpringBoneJoint(bone,tail,{hitRadius:.01},[{colliders:[sphere,capsule]}]);
+ const a=measureJointColliders(j);assert.equal(a.length,2);assert.ok(a.every(x=>x.distance<0));
+ tail.position.x=.5;root.updateMatrixWorld(true);
+ assert.ok(measureJointColliders(j).every(x=>x.distance>0));
+ j.colliderGroups=[];assert.deepEqual(measureJointColliders(j),[]);
 });

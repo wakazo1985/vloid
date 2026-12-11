@@ -1,5 +1,5 @@
 import unittest
-from runtime_validation import verify_rig_evidence
+from runtime_validation import verify_rig_evidence,native_physics_inventory
 
 class RigGateTests(unittest.TestCase):
     def report(self):
@@ -19,6 +19,14 @@ class RigGateTests(unittest.TestCase):
     def test_single_unconfirmed_chain_fails(self):
         r=self.report();r["spring"]["chains"].append({"motion_status":"unconfirmed","unconfirmed":[1],"unsettled":[]})
         with self.assertRaises(RuntimeError):verify_rig_evidence(r,1,2)
+
+    def test_native_ids_are_not_guessed_or_exempted(self):
+        native={"before":{"hair_physics":{"HairFront":{"groups":["abc"],"parameters":{"hair_bones/abc/BoneCount":3}}},"accessories":{"x":{}}}}
+        r=native_physics_inventory(native,{"chains":[{"index":0,"name":"abc"}]})
+        self.assertEqual(r["status"],"unconfirmed")
+        self.assertEqual(r["native_targets"][0]["bone_count"],3)
+        self.assertEqual(r["native_targets"][0]["status"],"unmapped")
+        self.assertEqual(r["static_exemptions"],[])
 
     def test_no_springs_is_not_claimed_as_motion(self):
         r=self.report();r["spring"].update(chains=[],motion_status="no_springs_declared")

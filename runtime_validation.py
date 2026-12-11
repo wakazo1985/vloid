@@ -37,7 +37,25 @@ def verify_rig_evidence(report,version,declared_chains):
     elif spring.get("motion_status")!="no_springs_declared":
         raise RuntimeError("Missing explicit no-springs status")
     return {"rig":"observed","spring":"observed" if chains else "no_springs_declared",
-            "native_target_coverage":"unconfirmed","collision_free":"unconfirmed"}
+            "native_target_coverage":"unconfirmed","collision_free":"unconfirmed",
+            "collider_measurement":[{"index":c.get("index"),"status":c.get("collision_status","unmeasured")} for c in chains]}
+
+def native_physics_inventory(native,spring):
+    # Native IDs and exported glTF node IDs are distinct namespaces. No
+    # inferred name matching or automatic static exemption is permitted.
+    before=native.get("before",{})
+    targets=[]
+    for category,entry in before.get("hair_physics",{}).items():
+        for gid in entry["groups"]:
+            count=entry["parameters"].get(f"hair_bones/{gid}/BoneCount")
+            targets.append({"kind":"hair","category":category,"id":gid,"bone_count":count,"status":"unmapped"})
+    for group in before.get("hair",[]):
+        targets.append({"kind":"hair_geometry","native":group,"status":"unmapped"})
+    for ident,params in before.get("accessories",{}).items():
+        targets.append({"kind":"accessory","id":ident,"parameters":params,"status":"unclassified"})
+    targets.append({"kind":"clothing","group_counts":before.get("group_counts",{}),"status":"unclassified"})
+    return {"status":"unconfirmed","native_targets":targets,"exported_chains":spring.get("chains",[]),
+            "static_exemptions":[],"reason":"Native-to-export identity and mesh collision evidence required"}
 
 def _verify_vrm_runtime(root,out,export_report,env):
     root=Path(root);out=Path(out)
@@ -57,6 +75,8 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if r.get("facial",{}).get("passed") is not True or r["facial"].get("version")!=export_report["vrm_version_requested"]:
         raise RuntimeError("Required facial expressions or lookAt failed")
     r["rig_acceptance"]=verify_rig_evidence(r,export_report["vrm_version_requested"],export_report["inspection"]["spring_bone"]["chains"])
+    native=json.loads((out/"stage12-validation.json").read_text(encoding="utf8"))
+    r["native_physics_inventory"]=native_physics_inventory(native,r["spring"])
     verify_face_evidence(out,r)
     from detail_diagnostics import run_capture
     python=root/"runtime/venv/Scripts/python.exe"
