@@ -22,7 +22,7 @@
 | 07-16 | VRM0メッシュ交差 | sample_failure |
 | 07-17 | VRM1メッシュ交差 | sample_failure |
 | 07-18 | 自己交差 | implemented |
-| 07-19 | 内部貫通 | partial |
+| 07-19 | 内部貫通 | partial — all connected component probes against closed shell; open/open unresolved |
 | 07-20 | 初期交差判別 | partial — containment rejected, varying/persistent contact classified; intent unresolved |
 | 07-21 | 全フレーム交差 | automated_pass — 両形式720動的フレーム実行確認。生成工程への適用追加 |
 | 07-22 | 髪修正制御 | implemented |

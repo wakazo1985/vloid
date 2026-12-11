@@ -189,7 +189,7 @@ def export_identity(report):
         result={}
         for row in rows:
             key=row["key"]
-            if key in result:raise RuntimeError("Ambiguous exported object path: "+key)
+            if key in result or row.get("ambiguous_bone_paths"):raise RuntimeError("Ambiguous exported object path: "+key)
             result[key]={k:v for k,v in row.items() if k!="index"}
         return result
     joints=keyed(inventory.get("joints",[]));meshes=keyed(inventory.get("meshes",[]))
@@ -202,10 +202,17 @@ def removed_target_response(baseline,trial):
         return {"status":"ambiguous_export_changes","joint_keys":[],"mesh_keys":[]}
     joints=sorted(a[0].keys()-b[0].keys());meshes=sorted(a[1].keys()-b[1].keys())
     influenced={j for k in meshes for j in a[1][k]["joint_keys"]}
-    status=("no_isolated_mesh_response" if not meshes else
-            "shared_or_ambiguous_control_response" if influenced!=set(joints) else
-            "observed_removed_target" if joints else "static_export_evidence")
-    return {"status":status,"joint_keys":joints,"mesh_keys":meshes}
+    remaining_influences={j for row in b[1].values() for j in row["joint_keys"]}
+    # Shared spring joints may legitimately remain when just one influenced
+    # garment/mesh disappears. Require that every remaining influenced joint
+    # is actually used by retained geometry; never infer ownership by names.
+    removed=set(joints);shared=influenced-removed
+    if not meshes:status="no_isolated_mesh_response"
+    elif not removed<=influenced or not shared<=remaining_influences or removed&remaining_influences:status="shared_or_ambiguous_control_response"
+    elif shared:status="observed_shared_target"
+    elif removed:status="observed_removed_target"
+    else:status="static_export_evidence"
+    return {"status":status,"joint_keys":sorted(influenced),"removed_joint_keys":joints,"shared_joint_keys":sorted(shared),"mesh_keys":meshes}
 
 async def probe_worn_targets(targets,baseline,remove,measure,reopen,record):
     initial=export_identity(baseline);rows=[]

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as THREE from 'three';
-import {inspectSkin,checkRig} from '../vrm-rig-check.mjs';
+import {inspectSkin,checkRig,canonicalSkinData} from '../vrm-rig-check.mjs';
 import {checkSprings,measureJointColliders} from '../vrm-spring-check.mjs';
 import {VRMHumanoid,VRMSpringBoneManager,VRMSpringBoneJoint,VRMSpringBoneCollider,VRMSpringBoneColliderShapeSphere,VRMSpringBoneColliderShapeCapsule} from '@pixiv/three-vrm';
 function skinFixture(){
@@ -93,4 +93,16 @@ test('actual spring solver and collider measurement distinguish an unavoidable o
  const a=await run(.11),b=await run(.05);
  assert.equal(a.collision_status,'penetration_observed');assert.equal(b.collision_status,'no_penetration_over_1mm_observed');
  assert.ok(a.joints[0].max_penetration>.01);assert.equal(b.joints[0].drivers.head.frames,240);assert.equal(b.joints[0].motion,'observed');
+});
+
+test('canonical positive skin identity survives unused bone removal and bone-index reorder',()=>{
+ const {mesh,bone}=skinFixture(),unused=new THREE.Bone();unused.name='unused';
+ const path=b=>b.name;
+ const original=canonicalSkinData(mesh,path);
+ mesh.skeleton=new THREE.Skeleton([unused,bone]);
+ for(let i=0;i<3;i++)mesh.geometry.attributes.skinIndex.setX(i,1);
+ const reordered=canonicalSkinData(mesh,path);
+ assert.deepEqual(reordered.bones,original.bones);assert.deepEqual(reordered.values,original.values);
+ mesh.geometry.attributes.skinWeight.setX(0,.5);
+ assert.notDeepEqual(canonicalSkinData(mesh,path).values,original.values);
 });

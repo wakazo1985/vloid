@@ -11,11 +11,16 @@ function topology(g){
   ids.push(keys.get(key));
  }
  const triangles=[],edges=new Map(),n=index?index.count:p.count;
+ const parent=Array.from({length:keys.size},(_,i)=>i);
+ const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+ const join=(a,b)=>{const x=find(a),y=find(b);if(x!==y)parent[y]=x;};
  for(let i=0;i<n;i+=3){
-  const tri=[0,1,2].map(k=>ids[index?index.getX(i+k):i+k]);triangles.push(tri);
+  const tri=[0,1,2].map(k=>ids[index?index.getX(i+k):i+k]);triangles.push(tri);join(tri[0],tri[1]);join(tri[0],tri[2]);
   for(let k=0;k<3;k++){const a=tri[k],b=tri[(k+1)%3],key=a<b?a+':'+b:b+':'+a;edges.set(key,(edges.get(key)||0)+1);}
  }
- return {triangles,closed:edges.size>0&&triangles.every(t=>new Set(t).size===3)&&[...edges.values()].every(n=>n===2)};
+ const representatives=new Map();
+ for(let i=0;i<ids.length;i++){const root=find(ids[i]);if(!representatives.has(root))representatives.set(root,i);}
+ return {triangles,representatives:[...representatives.values()],closed:edges.size>0&&triangles.every(t=>new Set(t).size===3)&&[...edges.values()].every(n=>n===2)};
 }
 export function selfIntersection(bvh,topo){
  return bvh.bvhcast(bvh,identity,{intersectsTriangles:(a,b,i,j)=>{
@@ -36,10 +41,12 @@ function interior(point,bvh){
  return votes.every(v=>v===votes[0])?votes[0]:null;
 }
 export function containment(a,b){
- if(!a.topo.closed||!b.topo.closed)return 'not_closed';
- const pa=new Vector3().fromBufferAttribute(a.g.attributes.position,0),pb=new Vector3().fromBufferAttribute(b.g.attributes.position,0);
- const ab=interior(pa,b.bvh),ba=interior(pb,a.bvh);
- return ab===true||ba===true?'observed':ab===null||ba===null?'indeterminate':'not_observed_at_test_points';
+ if(!a.topo.closed&&!b.topo.closed)return 'not_closed';
+ const votes=[];
+ for(const [source,target] of [[a,b],[b,a]])if(target.topo.closed){
+  for(const i of source.topo.representatives)votes.push(interior(new Vector3().fromBufferAttribute(source.g.attributes.position,i),target.bvh));
+ }
+ return votes.some(v=>v===true)?'observed':votes.some(v=>v===null)?'indeterminate':'not_observed_at_test_points';
 }
 export function createMeshMonitor(scene,joints){
  const meshes=[];scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)meshes.push(o)});
@@ -130,7 +137,7 @@ export function createMeshMonitor(scene,joints){
   }
   return {engine:'three-mesh-bvh@0.9.8',inventory,pairs,self_intersections:selfRows,frames,errors,performance:{geometryUpdates,geometryReuse,pairReuse,dualBVH:[...cache.values()].every(x=>x.g.boundsTree===x.bvh)},
    status:errors.length?'failed':!pairs.length&&!selfRows.length?'no_cross_mesh_pairs':[...pairs,...selfRows].some(p=>p.new_intersection_samples)?'new_intersections_observed':[...pairs,...selfRows].some(p=>p.neutral)?'baseline_intersections_observed':'no_intersections_at_sampled_frames',
-   scope:'Sampled cross-mesh triangle surface intersection with same-pose reset-spring control; neutral contacts may be intentional. Control is a diagnostic comparison, not proof of cause. Includes non-adjacent triangle self-intersection and closed-shell containment at tested points; open shells, baseline contacts and unsampled frames remain unclassified. Not a penetration-depth measurement.'};
+   scope:'Sampled cross-mesh triangle surface intersection with same-pose reset-spring control; neutral contacts may be intentional. Control is a diagnostic comparison, not proof of cause. Includes non-adjacent triangle self-intersection and component containment against a closed shell; open-open containment, baseline contacts and unsampled frames remain unclassified. Not a penetration-depth measurement.'};
  }
  function coverage(chains){
   const jointTargets=joints.map((j,index)=>({index,name:j.bone.name,meshes:inventory.filter(m=>m.joint_influences.some(x=>x.joint_index===index)).map(m=>({index:m.index,name:m.name,...m.joint_influences.find(x=>x.joint_index===index)}))}));

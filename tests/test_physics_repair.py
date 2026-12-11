@@ -283,3 +283,13 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         a["spring"]["joints"][0]["drivers"]={"head":good,"spine":good}
         b["spring"]["joints"][0]["drivers"]={"head":good,"spine":{**good,"max_rotation":.01}}
         self.assertFalse(motion_preserved(a,b))
+
+    def test_shared_joint_is_observed_only_with_retained_mesh_influence(self):
+        from physics_repair import removed_target_response
+        import copy
+        base={"export_inventory":{"joints":[{"key":"j","index":0}],"meshes":[{"key":"a","index":0,"joint_keys":["j"]},{"key":"b","index":1,"joint_keys":["j"]}]}}
+        trial=copy.deepcopy(base);trial["export_inventory"]["meshes"].pop()
+        r=removed_target_response(base,trial)
+        self.assertEqual(r["status"],"observed_shared_target");self.assertEqual(r["shared_joint_keys"],["j"])
+        trial["export_inventory"]["meshes"][0]["joint_keys"]=[]
+        self.assertEqual(removed_target_response(base,trial)["status"],"ambiguous_export_changes")

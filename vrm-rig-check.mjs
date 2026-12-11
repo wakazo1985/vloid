@@ -8,6 +8,35 @@ const components=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i),a.getW(i)];
 const angle=(a,b)=>a.clone().normalize().angleTo(b.clone().normalize());
 const finiteVector=v=>v.toArray().every(Number.isFinite);
 const EPS=1e-6;
+// Canonicalize only actual positive influences by hierarchy path. A VRM
+// exporter may reorder the shared skin bone array after an item is removed.
+export function canonicalSkinData(mesh,pathOf){
+ const g=mesh.geometry,p=g.attributes.position,w=g.attributes.skinWeight,ix=g.attributes.skinIndex;
+ const bonePaths=(mesh.skeleton?.bones||[]).map(pathOf),used=new Set(),usedObjects=new Set();
+ const hasSkin=!!(w&&ix&&mesh.skeleton);
+ if(hasSkin)for(let i=0;i<w.count;i++)for(const k of ['getX','getY','getZ','getW'])if(w[k](i)>0){
+  const id=ix[k](i);if(!Number.isInteger(id)||id<0||id>=bonePaths.length)throw Error('Invalid positive skin index');
+  used.add(bonePaths[id]);usedObjects.add(mesh.skeleton.bones[id]);
+ }
+ const bones=[...used].sort(),ordinal=new Map(bones.map((k,i)=>[k,i]));
+ const stride=hasSkin?11:3,indices=g.index,values=new Float64Array(p.count*stride+2+(indices?.count||0));
+ let n=0;values[n++]=p.count;values[n++]=indices?.count||0;
+ for(let i=0;i<p.count;i++){
+  values[n++]=p.getX(i);values[n++]=p.getY(i);values[n++]=p.getZ(i);
+  if(hasSkin){
+   const row=new Map();
+   for(const k of ['getX','getY','getZ','getW'])if(w[k](i)>0){
+    const j=ordinal.get(bonePaths[ix[k](i)]);row.set(j,(row.get(j)||0)+w[k](i));
+   }
+   const sorted=[...row].sort((a,b)=>a[0]-b[0]);
+   for(let j=0;j<4;j++){values[n++]=sorted[j]?.[0]??-1;values[n++]=sorted[j]?.[1]??0;}
+  }
+ }
+ if(indices)for(let i=0;i<indices.count;i++)values[n++]=indices.getX(i);
+ if(!values.every(Number.isFinite))throw Error('Nonfinite canonical geometry');
+ return {values,bones,ambiguous:usedObjects.size!==bones.length};
+}
+
 export function inspectSkin(meshes){
  const failures=[],rows=[],samples=new Map(),weightsByBone=new Map();
  const add=(bone,mesh,i)=>{

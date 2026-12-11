@@ -59,6 +59,7 @@ try {
   const jointIdentities=jointObjects.map((j,index)=>({index,key:JSON.stringify([exportPath(j.bone),j.child?exportPath(j.child):null]),name:j.bone.name,child:j.child?.name??null}));
   async function exportInventory(){
    vrm.scene.updateMatrixWorld(true);
+   const {canonicalSkinData}=await import('/rig-check.mjs');
    const rows=[],boneRows=new Map();
    const humanoidRaw=new Set(Object.values(vrm.humanoid.rawHumanBones).map(x=>x.node));
    const objects=[];vrm.scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)objects.push(o);});
@@ -66,12 +67,8 @@ try {
    for(const [index,j] of jointObjects.entries()){const ids=jointByBone.get(j.bone)||[];ids.push(jointIdentities[index].key);jointByBone.set(j.bone,ids);}
    for(const [index,o] of objects.entries()){
     const g=o.geometry,p=g.attributes.position,w=g.attributes.skinWeight,ix=g.attributes.skinIndex;
-    const bytes=new Float32Array(p.count*(w&&ix?11:3));
-    let n=0;for(let i=0;i<p.count;i++){
-     bytes[n++]=p.getX(i);bytes[n++]=p.getY(i);bytes[n++]=p.getZ(i);
-     if(w&&ix)for(const k of ['getX','getY','getZ','getW']){bytes[n++]=w[k](i);bytes[n++]=ix[k](i);}
-    }
-    const hex=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
+    const canonical=canonicalSkinData(o,exportPath);
+    const hex=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',canonical.values.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
     const world=new Float32Array(p.count*3),v=new THREE.Vector3();
     for(let i=0;i<p.count;i++){o.getVertexPosition(i,v);v.applyMatrix4(o.matrixWorld);world.set(v.toArray(),i*3);}
     const worldHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',world.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -92,7 +89,7 @@ try {
      if(!row.ancestors.length)for(let q=bone.parent;q&&q!==vrm.scene;q=q.parent)row.ancestors.push(exportPath(q));
      row.mesh_indices.push(index);boneRows.set(bone,row);
     }
-    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,rest_world_sha256:worldHash,rigid_humanoid_binding:rigidBone?exportPath(rigidBone):null,bones:(o.skeleton?.bones||[]).map(exportPath),joint_keys:[...used].sort()});
+    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,rest_world_sha256:worldHash,rigid_humanoid_binding:rigidBone?exportPath(rigidBone):null,bones:canonical.bones,ambiguous_bone_paths:canonical.ambiguous,joint_keys:[...used].sort()});
    }
    return {joints:jointIdentities,meshes:rows,weighted_bones:[...boneRows.values()]};
   }

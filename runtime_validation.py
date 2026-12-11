@@ -193,7 +193,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
             kind=target["kind"]
             if kind in ("clothing_item","accessory","hair_geometry") and "id" in target:
                 item=item_map.get(("clothing" if kind=="clothing_item" else kind,target["id"]))
-                if item and item.get("restored_export_verified") and item.get("status") in ("observed_removed_target","static_export_evidence"):
+                if item and item.get("restored_export_verified") and item.get("status") in ("observed_removed_target","observed_shared_target","static_export_evidence"):
                     if all(k in joint_by_key for k in item["joint_keys"]) and item["mesh_keys"] and all(k in mesh_by_key for k in item["mesh_keys"]):
                         target["status"]="observed_control_response" if item["joint_keys"] else "static_export_evidence"
                         target["runtime_joints"]=[joint_by_key[k]["index"] for k in item["joint_keys"]]

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Mesh,BoxGeometry,MeshBasicMaterial,Object3D} from 'three';
+import {Group,Mesh,BoxGeometry,PlaneGeometry,MeshBasicMaterial,Object3D} from 'three';
 import {createMeshMonitor} from '../vrm-mesh-check.mjs';
 
 test('actual BVH finds new surface intersection and distinguishes baseline contact',()=>{
@@ -72,4 +72,12 @@ test('neutral containment and persistent surface contact are distinguished',()=>
  const inner=new Mesh(new BoxGeometry(.2,.2,.2),new MeshBasicMaterial()),outer=new Mesh(new BoxGeometry(2,2,2),new MeshBasicMaterial());bone.add(inner);scene.add(outer);
  scene.updateMatrixWorld(true);const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);m.sample('head',1);
  assert.equal(m.report().pairs[0].baseline_classification,'neutral_containment_observed');m.dispose();
+});
+
+test('open mesh inside closed shell is detected without surface crossing',()=>{
+ const scene=new Group(),bone=new Object3D();scene.add(bone);
+ const inner=new Mesh(new PlaneGeometry(.2,.2),new MeshBasicMaterial()),outer=new Mesh(new BoxGeometry(2,2,2),new MeshBasicMaterial());
+ bone.add(inner);scene.add(outer);inner.position.x=3;scene.updateMatrixWorld(true);
+ const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);inner.position.x=0;scene.updateMatrixWorld(true);m.sample('head',1);
+ const p=m.report().pairs[0];assert.equal(p.observations[1].surface,false);assert.equal(p.observations[1].containment,'observed');m.dispose();
 });
