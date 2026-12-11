@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as THREE from 'three';
 import {VRMExpression,VRMExpressionManager,VRMExpressionMorphTargetBind,VRMLookAt,VRMLookAtExpressionApplier,VRMLookAtRangeMap} from '@pixiv/three-vrm';
-import {checkExpressions} from '../vrm-expression-check.mjs';
+import {checkExpressions,localizeFace,regionPass} from '../vrm-expression-check.mjs';
 
 const names=['aa','ih','ou','ee','oh','blink','blinkLeft','blinkRight','happy','angry','sad','relaxed','surprised','lookLeft','lookRight','lookUp','lookDown'];
 function fixture({version=1,omit=[],sharedBlink=false,zero=[],override=true}={}){
@@ -58,4 +58,26 @@ test('actual nonrestoring or incorrect blend response fails',()=>{
  const f=fixture();const update=f.vrm.update;
  f.vrm.update=dt=>{update(dt);if(f.vrm.expressionManager.getValue('aa')===1&&f.vrm.expressionManager.getValue('happy')===.5)f.mesh.morphTargetInfluences[0]=1;};
  assert.equal(f.run().passed,false);
+});
+
+test('eye anchored spatial probe detects swapped blinking and off-face mouth deformation',()=>{
+ const root=new THREE.Group(),head=new THREE.Object3D(),left=new THREE.Object3D(),right=new THREE.Object3D();
+ root.add(head);head.add(left,right);left.position.x=.05;right.position.x=-.05;
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute([.05,0,0,-.05,0,0,0,-.08,0,0,-.4,0],3));
+ g.morphTargetsRelative=true;
+ g.morphAttributes.position=[0,1,2,3].map(i=>{const a=new Float32Array(12);a[i*3+1]=.01;return new THREE.Float32BufferAttribute(a,3);});
+ const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial());root.add(mesh);root.updateMatrixWorld(true);
+ const vrm={scene:root,humanoid:{getRawBoneNode:n=>({leftEye:left,rightEye:right}[n]),getNormalizedBoneNode:n=>n==='head'?head:null}};
+ const neutral=[0,0,0,0];
+ const probe=weights=>localizeFace(vrm,[mesh],neutral,weights);
+ assert.equal(regionPass('blinkLeft',probe([1,0,0,0])),true);
+ assert.equal(regionPass('blinkLeft',probe([0,1,0,0])),false);
+ assert.equal(regionPass('blinkRight',probe([0,1,0,0])),true);
+ assert.equal(regionPass('blink',probe([1,1,0,0])),true);
+ assert.equal(regionPass('aa',probe([0,0,1,0])),true);
+ assert.equal(regionPass('aa',probe([0,0,0,1])),false);
+ assert.deepEqual(mesh.morphTargetInfluences,neutral);
+ left.position.copy(right.position);root.updateMatrixWorld(true);
+ assert.equal(probe([1,0,0,0]).status,'unmeasured');
 });
