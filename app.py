@@ -57,6 +57,8 @@ def anime_face(image):
     return json.loads(out.stdout.decode("utf-8").splitlines()[-1])
 
 def analyze(raw, mode="photo"):
+    if mode not in ("photo","anime"):
+        raise ValueError("Invalid mode")
     import numpy as np
     from PIL import Image, ImageOps
     with Image.open(io.BytesIO(raw)) as im:
@@ -97,6 +99,29 @@ def analyze(raw, mode="photo"):
     dest.write_text(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
     logging.info("Analysis %s: face=%d pose=%d", name, len(face), len(pose))
     return report
+
+def analyze_full(raw,mode,job):
+    from PIL import Image, ImageOps
+    from reference_pipeline import evidence, visual_evidence
+    from photo_parts import segment
+    from seethrough_adapter import run as decompose
+    if mode not in ("photo","anime"):
+        raise ValueError("Invalid mode")
+    job=Path(job)
+    with Image.open(io.BytesIO(raw)) as im:
+        if im.format not in ("PNG","JPEG","WEBP") or im.width*im.height>25_000_000:
+            raise ValueError("Unsupported image")
+        im=ImageOps.exif_transpose(im).convert("RGBA")
+        im.thumbnail((2048,2048))
+        im.save(job/"input.png")
+    data=evidence(raw,mode,job,analyze,decompose,
+                  segment_photo=lambda p,j:segment(p,j,MODELS))
+    summary,sheets=visual_evidence(job,ROOT)
+    data.update(layers=summary["layers"],preview_files=[p.name for p in sheets],
+                report_file=(job/"evidence.json").relative_to(ROOT).as_posix(),
+                status=data["landmark_status"],job=job.relative_to(ROOT).as_posix())
+    (job/"evidence.json").write_text(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf8")
+    return data
 
 class Handler(BaseHTTPRequestHandler):
     def send_data(self, status, body, content_type):
@@ -140,13 +165,7 @@ class Handler(BaseHTTPRequestHandler):
                     job.mkdir()
                     img = job/"input.png"
                     mode = self.headers.get("X-Vloid-Mode", "photo")
-                    from reference_pipeline import evidence
-                    from seethrough_adapter import run as decompose
-                    with Image.open(io.BytesIO(raw)) as im:
-                        if im.format not in ("PNG","JPEG","WEBP") or im.width*im.height>25_000_000:
-                            raise ValueError("Unsupported image")
-                        ImageOps.exif_transpose(im).convert("RGBA").save(img)
-                    evidence(raw, mode, job, analyze, decompose)
+                    analyze_full(raw,mode,job)
                     with (job/"generation.log").open("wb") as log:
                         result = subprocess.run([str(worker), str(ROOT/"auto_generate.py"),
                                                  "--image",str(img),"--out",str(job)],
@@ -176,7 +195,14 @@ class Handler(BaseHTTPRequestHandler):
             mode = self.headers.get("X-Vloid-Mode", "photo")
             if mode not in ("photo", "anime"):
                 raise ValueError("Invalid mode")
-            self.reply(200, analyze(raw, mode))
+            if not GENERATE_LOCK.acquire(blocking=False):
+                return self.reply(409, {"error":"Analysis or generation already running"})
+            try:
+                job=ROOT/"output"/("analysis-"+uuid.uuid4().hex)
+                job.mkdir()
+                self.reply(200,analyze_full(raw,mode,job))
+            finally:
+                GENERATE_LOCK.release()
         except Exception as exc:
             logging.exception("Analysis failed")
             self.reply(422, {"error": str(exc)})
