@@ -30,8 +30,11 @@ def clean(value):
 def record(path,**fields):
     path=Path(path)
     stage=None
-    try:stage=json.loads((path.parent/'progress.json').read_text(encoding='utf8')).get('stage')
-    except (OSError,ValueError,AttributeError):pass
+    for source in ('progress.json','job-state.json'):
+        try:
+            stage=json.loads((path.parent/source).read_text(encoding='utf8')).get('stage')
+            if stage is not None:break
+        except (OSError,ValueError,AttributeError):pass
     with path.open("a",encoding="utf8") as f:
         f.write(json.dumps({"utc":utc(),"job_id":path.parent.name,"stage":stage,**clean(fields)},ensure_ascii=False,allow_nan=False)+"\n")
         f.flush();os.fsync(f.fileno())
@@ -75,17 +78,23 @@ def native_runs(lab):
 
 def collect_native(lab,out,before):
     """Only new run directories of the isolated upstream lab, never global Player.log."""
-    lab=Path(lab);out=Path(out);found=[]
-    for name in sorted(native_runs(lab)-before):
+    lab=Path(lab);out=Path(out);found=[];missing=[];errors=[]
+    names=sorted(native_runs(lab)-before)
+    for name in names:
         if not re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{6}',name):continue
         for filename in ("Player.log","bridge.jsonl"):
             src=lab/"runs"/name/filename
-            if src.is_symlink() or not src.is_file() or not src.resolve().is_relative_to(lab.resolve()):continue
+            if src.is_symlink() or not src.is_file() or not src.resolve().is_relative_to(lab.resolve()):
+                missing.append({"run":name,"file":filename});continue
             dest=out/("native-"+name+"-"+filename)
-            with src.open(encoding="utf8",errors="replace") as reader,dest.open("w",encoding="utf8") as writer:
-                for line in reader:
-                    v=clean(line)
-                    writer.write(v if isinstance(v,str) else json.dumps(v,ensure_ascii=False)+"\n")
-                writer.flush();os.fsync(writer.fileno())
-            found.append(dest.name)
-    atomic_json(out/"native-log-manifest.json",{"files":found,"player_log_found":any(x.endswith("Player.log") for x in found),"scope":"new isolated lab runs only"})
+            try:
+                with src.open(encoding="utf8",errors="replace") as reader,dest.open("w",encoding="utf8") as writer:
+                    for line in reader:
+                        v=clean(line)
+                        writer.write(v if isinstance(v,str) else json.dumps(v,ensure_ascii=False)+"\n")
+                    writer.flush();os.fsync(writer.fileno())
+                found.append(dest.name)
+            except OSError as exc:
+                errors.append({"run":name,"file":filename,**error(exc)})
+    atomic_json(out/"native-log-manifest.json",{"files":found,"missing":missing,"errors":errors,"new_run_count":len(names),"player_log_found":any(x.endswith("Player.log") for x in found),"scope":"new isolated lab runs only"})
+    if errors:raise RuntimeError("Native diagnostic collection failed; see native-log-manifest.json")
