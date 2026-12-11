@@ -30,7 +30,7 @@ async def presets(call,token):
     while True:
         r=checked(await call("list_hair_presets",{"category":"HairSet","offset":offset,"limit":100}),token)
         for p in r["presets"]:
-            if p.get("selectable") is False or p.get("locked") or p.get("owned") is False:
+            if p.get("selectable") is False or p.get("locked") or p.get("owned") is False or p.get("clear") or p.get("catalog_only"):
                 continue
             if not isinstance(p.get("id"),str):
                 raise ValueError("Invalid hair preset ID")
@@ -140,12 +140,16 @@ async def fit_hair(call,propose,reference,out):
         chosen=await asyncio.to_thread(propose,"select",{"thumbnails":[{"number":i+1,"id":x[0]} for i,x in enumerate(previews)]},sheet)
         if not isinstance(chosen,dict) or set(chosen)!={"id","note"} or not isinstance(chosen["note"],str) or chosen["id"] not in {x[0] for x in previews}:
             raise ValueError("Unpreviewed preset selected")
+        applied=None
         if not next(p for p in catalog if p["id"]==chosen["id"]).get("selected"):
-            r=checked(await call("apply_hair_preset",{"expected_model":token,"preset_id":chosen["id"]}),token)
-            record("apply_hair_preset",r)
-        if not any(p["id"]==chosen["id"] and p.get("selected") for p in await presets(call,token)):
-            raise RuntimeError("Hair preset readback mismatch")
-        record("preset_verified",chosen)
+            applied=checked(await call("apply_hair_preset",{"expected_model":token,"preset_id":chosen["id"]}),token)
+            record("apply_hair_preset",applied)
+        selected=any(p["id"]==chosen["id"] and p.get("selected") for p in await presets(call,token))
+        if not selected:
+            if not applied or applied.get("settled") is not True or applied.get("changed") is not True or applied.get("confirmation")!="model_changed_without_preset_checkmark":
+                raise RuntimeError("Hair preset readback mismatch")
+            report["limitations"].append("HairSet expanded into parts; exact set selection not confirmed by native checkbox. Visual review required.")
+        record("preset_receipt",{**chosen,"selected":selected,"geometry_change_confirmed":bool(applied and applied.get("changed"))})
         inventory=checked(await call("list_hair_groups",{"expected_model":token}),token)["groups"]
         save_json(out/"stage06-groups-before.json",inventory)
         groups={g["scope"]:g for g in inventory if g.get("type")=="brush"}
