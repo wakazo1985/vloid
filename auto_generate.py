@@ -86,6 +86,15 @@ def server(job=None):
                     time.sleep(.5)
             else:
                 raise RuntimeError("Local Ollama startup timed out")
+            if job is not None:
+                from detail_diagnostics import record,error
+                target=Path(job)/"ollama-session.jsonl"
+                try:
+                    with opener.open("http://"+host+"/api/tags",timeout=10) as response:
+                        models=json.load(response).get("models",[])
+                    record(target,status="ready",pid=proc.pid,model=MODEL,models=[m for m in models if m.get("name")==MODEL or m.get("model")==MODEL])
+                except Exception as exc:
+                    record(target,status="metadata_unavailable",**error(exc))
             yield host,env
         finally:
             proc.terminate()
@@ -94,6 +103,9 @@ def server(job=None):
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+            if job is not None:
+                from detail_diagnostics import record
+                record(Path(job)/"ollama-session.jsonl",status="exited",returncode=proc.returncode)
 
 async def generate(image, out, host, version=1):
     from PIL import Image, ImageOps
