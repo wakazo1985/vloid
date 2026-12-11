@@ -1,0 +1,38 @@
+import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const html=(await readFile('index.html','utf8')).replaceAll('__TOKEN__','fixture');
+ const origin='http://127.0.0.1:8765';
+ let polls=0,posted=false;
+ await page.route(origin+'/**',async route=>{
+  const u=new URL(route.request().url());
+  if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
+  assert.equal(route.request().headers()['x-vloid-token'],'fixture');
+  if(u.pathname==='/generate'){
+   assert.equal(route.request().headers()['x-vloid-vrm-version'],'0');posted=true;
+   return route.fulfill({status:202,json:{id:'avatar-test',status:'running'}});
+  }
+  if(u.pathname==='/jobs/avatar-test'){
+   polls++;return route.fulfill({json:{id:'avatar-test',status:polls===1?'running':'success',stage:polls===1?'06':'12',completed:polls===1?['04','05']:['04','05','06','07','08','09','10','11','12'],files:polls===1?[]:[{name:'avatar-test.vroid',bytes:4},{name:'avatar-test.vrm',bytes:4}]}})
+  }
+  if(u.pathname==='/jobs/avatar-test/avatar-test.vrm')return route.fulfill({contentType:'application/octet-stream',body:'test'});
+  return route.fulfill({status:404});
+ });
+ await page.goto(origin);
+ assert.equal(await page.locator('#generate').isDisabled(),true);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/1sAAAAASUVORK5CYII=','base64');
+ await page.locator('#file').setInputFiles({name:'input.png',mimeType:'image/png',buffer:png});
+ await page.waitForFunction(()=>!document.querySelector('#generate').disabled);
+ await page.locator('#version').selectOption('0');
+ await page.locator('#generate').click();
+ await page.waitForFunction(()=>document.querySelector('#progress').value===9);
+ await page.locator('#outputs .file').nth(1).waitFor();
+ const promise=page.waitForEvent('download');
+ await page.locator('#outputs button').nth(1).click();
+ const download=await promise;assert.equal(download.suggestedFilename(),'avatar-test.vrm');
+ assert.equal(posted,true);assert.deepEqual(errors,[]);
+ console.log('UI browser input, stage polling, format option and download passed');
+}finally{await browser.close()}
