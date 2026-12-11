@@ -126,7 +126,9 @@ async def generate(image, out, host, version=1):
     toolset=MCPToolset(StdioTransport(command=str(py),
         args=[str(UP/"launch.py"),"--lab",str(LAB),"--variant",template["variant"]],cwd=str(UP),env=env,
         keep_alive=False),tool_error_behavior="error",read_timeout=1200)
+    from checked_mcp import CheckedSession
     async with toolset:
+        native_call=await CheckedSession.connect(toolset,ROOT,out/"mcp-calls.jsonl")
         from assembly import assemble
         from hair_fit import fit_hair,proposer
         from outfit_fit import fit_outfit,proposer as outfit_proposer
@@ -145,52 +147,53 @@ async def generate(image, out, host, version=1):
             if name!="texture":progress(stage,stage)
             return result
         stages={name:(lambda call,n=name,f=fn:tracked(n,f,call)) for name,fn in stages.items()}
-        assembly_report=await assemble(toolset.direct_call_tool,stages,out)
+        assembly_report=await assemble(native_call,stages,out)
         progress("10","09")
         if assembly_report["status"]!="assembly_readback_verified":
             raise RuntimeError("Native assembly incomplete")
         from review_fit import correct,detect,proposer as review_proposer
         source=json.loads((out/"evidence.json").read_text(encoding="utf8"))
-        correction_report=await correct(toolset.direct_call_tool,
+        correction_report=await correct(native_call,
             review_proposer(host,MODEL,out/"reference.png"),
             lambda image,mode:detect(ROOT,image,mode),source,out,LAB,rounds=3)
         if correction_report["status"]!="correction_reviewed":
             raise RuntimeError("Correction review incomplete")
         from appearance_fit import refine,proposer as appearance_proposer
-        appearance_report=await refine(toolset.direct_call_tool,
+        appearance_report=await refine(native_call,
             appearance_proposer(host,MODEL,out/"reference.png"),
             lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
         if appearance_report["status"]!="appearance_reviewed":
             raise RuntimeError("Appearance review incomplete")
         from raster_review import refine_rasters,proposer as raster_proposer
         from accessory_review import refine_accessory,proposer as accessory_proposer
-        raster_report=await refine_rasters(toolset.direct_call_tool,
+        raster_report=await refine_rasters(native_call,
             raster_proposer(host,MODEL,out/"reference.png"),lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
         if raster_report["status"]!="raster_reviewed":
             raise RuntimeError("Raster review incomplete")
-        accessory_report=await refine_accessory(toolset.direct_call_tool,
+        accessory_report=await refine_accessory(native_call,
             accessory_proposer(host,MODEL,out/"input.png"),lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
         if accessory_report["status"]!="accessory_reviewed":
             raise RuntimeError("Accessory review incomplete")
         progress("11","10")
         from native_output import export_pair,inspect_vrm
-        export_report=await export_pair(toolset.direct_call_tool,out,LAB,
+        export_report=await export_pair(native_call,out,LAB,
             lambda path,allow:inspect_vrm(path,UP,out,env,allow),version=version)
         if export_report["status"]!="native_pair_verified":
             raise RuntimeError("Native output incomplete")
         progress("12","11")
         from native_validation import verify_reopen
-        validation=await verify_reopen(toolset.direct_call_tool,out,LAB,export_report)
+        validation=await verify_reopen(native_call,out,LAB,export_report)
         if validation["status"]!="native_reopen_and_reedit_verified":
             raise RuntimeError("Native reopen validation incomplete")
         from cold_validation import prepare_cold,verify_cold
-        before,exit_receipt=await prepare_cold(toolset.direct_call_tool,out,LAB)
+        before,exit_receipt=await prepare_cold(native_call,out,LAB)
     saved_path=LAB/"saves"/(out.name+".vroid")
     cold=MCPToolset(StdioTransport(command=str(py),
         args=[str(UP/"launch.py"),"--lab",str(LAB),"--model",str(saved_path)],cwd=str(UP),env=env,
         keep_alive=False),tool_error_behavior="error",read_timeout=1200)
     async with cold:
-        cold_report=await verify_cold(cold.direct_call_tool,out,LAB,before,exit_receipt,export_report["save_receipt"]["sha256"])
+        cold_call=await CheckedSession.connect(cold,ROOT,out/"mcp-cold-calls.jsonl")
+        cold_report=await verify_cold(cold_call,out,LAB,before,exit_receipt,export_report["save_receipt"]["sha256"])
         if cold_report["status"]!="cold_reopen_verified":
             raise RuntimeError("Cold reopen validation incomplete")
     from runtime_validation import verify_vrm_runtime
