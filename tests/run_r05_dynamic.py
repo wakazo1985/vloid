@@ -33,7 +33,7 @@ def tracer(frame,event,arg):
 
 def main():
     suite=unittest.TestSuite()
-    patterns=("test_face_body_fit.py","test_hair*.py","test_outfit_fit.py","test_texture*.py","test_assembly.py","test_review_fit.py","test_appearance_fit.py","test_raster_accessory_review.py","test_r05_remaining.py","test_native_output.py","test_native_validation.py","test_cold_validation.py")
+    patterns=("test_face_body_fit.py","test_hair*.py","test_outfit_fit.py","test_texture*.py","test_assembly.py","test_review_fit.py","test_appearance_fit.py","test_raster_accessory_review.py","test_r05_remaining.py","test_native_output.py","test_native_validation.py","test_cold_validation.py","test_physics_repair.py")
     for pattern in patterns:suite.addTests(unittest.defaultTestLoader.discover(str(ROOT/"tests"),pattern=pattern))
     sys.settrace(tracer)
     try:result=unittest.TextTestRunner(verbosity=1).run(suite)
@@ -56,6 +56,8 @@ def main():
     require("outfit_fit.py","set_parameters",["expected_model","domain","changes","scope"])
     require("appearance_fit.py","set_parameters",["expected_model","domain","changes"])
     require("appearance_fit.py","set_parameters",["expected_model","domain","changes","scope","category"])
+    require("physics_repair.py","set_parameters",["expected_model","domain","changes"])
+    require("physics_repair.py","set_parameters",["expected_model","domain","changes","category"])
     for prefix in ("body","makeup"):
         require("texture_detail.py","preview_"+prefix+"_marks",["expected_model","mask_id","expected_mask_sha256","marks"])
         require("texture_detail.py","paint_"+prefix+"_marks",["expected_model","mask_id","expected_mask_sha256","marks","layer_name","opacity"])

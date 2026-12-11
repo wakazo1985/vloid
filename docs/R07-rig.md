@@ -34,3 +34,6 @@ CI 48813634920 passed both OS native contract suites; Windows GUI package 488136
 
 ## Native clothing/accessory/body correction route
 Pinned MCP agent/parameters.js GENERAL_LAYOUT explicitly exposes SpringBonePropertyEditor ErrorReduction and ClothingParameterSet/AccessoryParameterSet/BodyParameterSet Amplitude. Add exact-ID native correction candidates for these controls, in addition to hair stiffness, without setting amplitude to zero. Accept only measured export settings changes, preserved motion, unchanged coverage and per-target non-regression. Record observed control effects in final diagnostics. The actual native API-to-export behavior still requires the Windows VRoid trial; general controls are aggregate and not proof of per-accessory ownership. No claim of R07 native completion.
+
+## Regression fix
+CI 48815057100 failed dynamic call coverage: new set_parameters path was not exercised by the tracing suite, even though 102 preceding fixtures passed. Add the actual production repair orchestration to the dynamic test suite with both general and hair_bones API arguments, real file hash/receipt verification, retained two-step correction and all-state rollback. Native and browser responses are fixtures; this fixes the missing executable call-path coverage, not proof of a real native repair.

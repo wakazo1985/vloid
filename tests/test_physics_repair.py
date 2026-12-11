@@ -100,3 +100,73 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(exported_control_changes(a,b,opt),[])
         b["spring"]["joints"][0]["settings"]["drag"]=.5
         self.assertEqual(exported_control_changes(a,b,opt)[0]["settings"],{"drag":{"before":.4,"after":.5}})
+
+
+    async def test_complete_native_repair_call_path(self):
+        """Run the production orchestration against a native API fixture.
+        VRoid and browser execution are mocked, not native acceptance.
+        """
+        import copy,json,tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from native_output import digest
+        from physics_repair import repair_native_physics
+        hair_id="hair_bones/t/g/Stiffness"
+        amp_id=sorted(GENERAL_AMPLITUDES)[0]
+        for succeeds in (True,False):
+            with self.subTest(succeeds=succeeds),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);out=root/"out";out.mkdir();lab=root/"lab";(lab/"saves").mkdir(parents=True)
+                state={"general":{amp_id:50},"hair_physics":{"HairFront":{"groups":["t/g"],"parameters":{hair_id:.5}}},"hair":[{"category":"HairFront","type":"brush","strand_count":1}]}
+                baseline=copy.deepcopy(state);calls=[]
+                def control(domain):
+                    if domain=="general":return {"id":amp_id,"value":state["general"][amp_id],"type":"float","min":0,"max":100,"editable":True}
+                    return {"id":hair_id,"value":state["hair_physics"]["HairFront"]["parameters"][hair_id],"type":"float","min":0,"max":1,"editable":True}
+                async def call(name,args):
+                    calls.append((name,copy.deepcopy(args)))
+                    b={"model_token":"token"}
+                    if name=="get_status":return {**b,"mode":"copy","connected":True,"writes_blocked":False}
+                    if name=="list_hair_groups":return {**b,"groups":copy.deepcopy(state["hair"])}
+                    if name=="list_parameters":
+                        domain=args["domain"]
+                        self.assertIn(domain,("general","hair_bones"))
+                        if domain=="hair_bones":self.assertEqual(args["category"],"HairFront")
+                        else:self.assertNotIn("category",args)
+                        return {**b,"domain":domain,"scope":args.get("scope"),"total":1,"next_offset":None,"parameters":[control(domain)]}
+                    if name=="set_parameters":
+                        self.assertEqual(args["expected_model"],"token")
+                        domain=args["domain"];item=args["changes"][0]
+                        self.assertEqual(item["id"],control(domain)["id"])
+                        if domain=="general":
+                            self.assertNotIn("category",args);state["general"][amp_id]=item["value"]
+                        else:
+                            self.assertEqual(args["category"],"HairFront");state["hair_physics"]["HairFront"]["parameters"][hair_id]=item["value"]
+                        return {**b,"ok":True,"settled":True,"applied":[item]}
+                    if name=="export_vrm":
+                        self.assertEqual(args["version"],1)
+                        p=lab/"saves"/args["filename"];p.write_bytes((json.dumps(state)*10).encode())
+                        return {**b,"path":str(p),"bytes":p.stat().st_size,"sha256":digest(p),"exported":True,"left_export_screen":True,"self_contained":True,"format":"VRM1"}
+                    raise AssertionError(name)
+                async def collect(call,token):return copy.deepcopy(state)
+                def run(argv,**kw):
+                    p,dest=map(Path,argv[-2:])
+                    g=state["general"][amp_id]!=50;h=state["hair_physics"]["HairFront"]["parameters"][hair_id]!=.5
+                    faults=2-int(g)-int(h and succeeds)
+                    r=report(faults==0,stiffness=.6 if h else .5)
+                    r["sha256"]=digest(p)
+                    j=r["spring"]["joints"][0]
+                    j["settings"]["drag"]=.5 if g else .4
+                    j.update(max_penetration=.003*faults,penetrating_samples=faults,collision_samples=10)
+                    dest.write_text(json.dumps(r),encoding="utf8")
+                    return SimpleNamespace(returncode=0)
+                with patch("physics_repair.collect",collect),patch("physics_repair.subprocess.run",run):
+                    if succeeds:
+                        r=await repair_native_physics(call,root,out,lab,{},1)
+                        self.assertEqual(r["status"],"candidate_accepted");self.assertEqual(len(r["result"]["options"]),2)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,"unresolved"):await repair_native_physics(call,root,out,lab,{},1)
+                        self.assertEqual(state,baseline)
+                writes=[args for name,args in calls if name=="set_parameters"]
+                self.assertEqual({x["domain"] for x in writes},{"general","hair_bones"})
+                self.assertEqual(len(writes),2 if succeeds else 4)
+                self.assertTrue((out/"stage11-physics-trials"/"report.json").is_file())
