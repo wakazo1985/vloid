@@ -136,7 +136,7 @@ def decompose_only(raw,mode,job):
         ImageOps.exif_transpose(im).convert("RGBA").save(img)
     return {"status":"psd_only","files":run(img,job)}
 
-JOBS=Jobs(ROOT,GENERATE_LOCK,analyze_full,decompose_only)
+JOBS=Jobs(ROOT,GENERATE_LOCK,analyze_full,decompose_only,isolated=True)
 
 class Handler(BaseHTTPRequestHandler):
     def send_data(self, status, body, content_type):
@@ -192,12 +192,27 @@ class Handler(BaseHTTPRequestHandler):
         page = (ROOT / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
         self.send_data(200, page.encode(), "text/html; charset=utf-8")
     def do_POST(self):
-        if (not self.allowed() or self.path not in ("/analyze", "/decompose", "/generate")
+        if (not self.allowed() or self.path not in ("/analyze", "/decompose", "/generate", "/ui-event") and not self.path.endswith("/cancel")
                 or self.headers.get("X-Vloid-Token") != TOKEN
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"):
             return self.reply(403, {"error": "Forbidden"})
         try:
+            if self.path.startswith("/jobs/") and self.path.endswith("/cancel"):
+                parts=self.path.split("/")
+                if len(parts)!=4:raise ValueError("Invalid cancel path")
+                JOBS.cancel(parts[2]);return self.reply(202,{"status":"cancelling"})
             size = int(self.headers.get("Content-Length", "0"))
+            if self.path=="/ui-event":
+                if not 0<size<=16384:raise ValueError("Invalid UI event size")
+                data=json.loads(self.rfile.read(size))
+                if not isinstance(data,dict) or set(data)!={"job","operation","message"} or not all(isinstance(data[k],str) for k in data):raise ValueError("Invalid UI event")
+                from detail_diagnostics import record
+                folder=ROOT/"logs"
+                if data["job"]:
+                    try:JOBS.get(data["job"]);folder=JOBS.folder(data["job"])
+                    except KeyError:pass
+                record(folder/"ui-events.jsonl",status="failed",operation=data["operation"][:100],message=data["message"])
+                return self.reply(200,{"saved":True})
             if not 0 < size <= MAX_BYTES:
                 raise ValueError("Image must be between 1 byte and 20 MiB")
             raw = self.rfile.read(size)
