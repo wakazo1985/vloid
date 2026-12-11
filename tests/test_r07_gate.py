@@ -1,5 +1,5 @@
 import unittest
-from runtime_validation import verify_rig_evidence,native_physics_inventory
+from runtime_validation import verify_rig_evidence,native_physics_inventory,verify_collider_quality
 
 class RigGateTests(unittest.TestCase):
     def report(self):
@@ -19,6 +19,17 @@ class RigGateTests(unittest.TestCase):
     def test_single_unconfirmed_chain_fails(self):
         r=self.report();r["spring"]["chains"].append({"motion_status":"unconfirmed","unconfirmed":[1],"unsettled":[]})
         with self.assertRaises(RuntimeError):verify_rig_evidence(r,1,2)
+
+    def test_detected_penetration_is_not_accepted(self):
+        spring={"collision_status":"penetration_observed","joints":[{"index":1,"name":"hair","collision_status":"penetration_observed","max_penetration":.006}]}
+        r=verify_collider_quality(spring)
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_joints"][0]["max_penetration_m"],.006)
+
+    def test_partial_collider_coverage_is_not_mesh_certification(self):
+        r=verify_collider_quality({"collision_status":"coverage_incomplete","joints":[]})
+        self.assertEqual(r["mesh_collision"],"unconfirmed")
+        with self.assertRaises(RuntimeError):verify_collider_quality({})
 
     def test_native_ids_are_not_guessed_or_exempted(self):
         native={"before":{"hair_physics":{"HairFront":{"groups":["abc"],"parameters":{"hair_bones/abc/BoneCount":3}}},"accessories":{"x":{}}}}

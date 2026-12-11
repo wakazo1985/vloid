@@ -40,6 +40,15 @@ def verify_rig_evidence(report,version,declared_chains):
             "native_target_coverage":"unconfirmed","collision_free":"unconfirmed",
             "collider_measurement":[{"index":c.get("index"),"status":c.get("collision_status","unmeasured")} for c in chains]}
 
+def verify_collider_quality(spring):
+    status=spring.get("collision_status")
+    if status not in ("no_penetration_over_1mm_observed","coverage_incomplete","no_springs_declared","penetration_observed","invalid"):
+        raise RuntimeError("Collider measurement status missing")
+    failed=[{"index":j.get("index"),"name":j.get("name"),"max_penetration_m":j.get("max_penetration"),"trials":j.get("collider_trials",[])}
+            for j in spring.get("joints",[]) if j.get("collision_status") in ("penetration_observed","invalid")]
+    return {"status":status,"failed_joints":failed,"mesh_collision":"unconfirmed",
+            "passed":status not in ("penetration_observed","invalid") and not failed}
+
 def native_physics_inventory(native,spring):
     # Native IDs and exported glTF node IDs are distinct namespaces. No
     # inferred name matching or automatic static exemption is permitted.
@@ -92,7 +101,10 @@ def _verify_vrm_runtime(root,out,export_report,env):
         if frame.get("sha256")!=digest(out/"stage12-face-evidence"/(name+".png")):raise RuntimeError("Face landmark evidence identity mismatch")
     r["landmark_observation"]={"status":observed["status"],"report":landmark_report.name,"sha256":digest(landmark_report),"anatomical_review_required":True}
     from job_diagnostics import atomic_json
+    r["collider_quality"]=verify_collider_quality(r["spring"])
     atomic_json(report,r)
+    if not r["collider_quality"]["passed"]:
+        raise RuntimeError("Spring collider penetration detected; see stage12-vrm-runtime.json. Native settings require review and re-export.")
     if export_report["inspection"]["spring_bone"]["chains"]>0 and r.get("spring_motion_observed") is not True:
         raise RuntimeError("Exported springs did not move in external runtime")
     return r

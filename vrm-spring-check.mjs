@@ -8,6 +8,7 @@ export function measureJointColliders(j){
  const point=j.child?j.child.getWorldPosition(new Vector3()):j.bone.localToWorld(j.initialLocalChildPosition.clone());
  const colliders=[...new Set(j.colliderGroups.flatMap(g=>g.colliders))];
  return colliders.map(c=>{
+  c.updateWorldMatrix(true,false);
   const distance=c.shape.calculateCollision(c.colliderMatrix,point,j.settings.hitRadius,new Vector3());
   return {name:c.name,type:c.shape.type,distance:Number.isFinite(distance)?distance:null};
  });
@@ -79,6 +80,7 @@ export async function checkSprings(vrm,gltf,version){
       t.samples++;r.collision_samples++;
       if(c.distance===null){t.invalid_samples++;r.invalid_collision_samples++;continue;}
       if(c.distance<-.001){t.penetrating_samples++;r.penetrating_samples++;}
+      if(-c.distance>t.max_penetration)t.worst_frame={driver:name,frame,phase:frame<120?'motion':'settling'};
       t.max_penetration=Math.max(t.max_penetration,-c.distance);
       r.max_penetration=Math.max(r.max_penetration,-c.distance);
      }
@@ -106,6 +108,7 @@ export async function checkSprings(vrm,gltf,version){
  if(colliders.some(c=>!c.finite))failures.push('Invalid collider transform');
  return {version,chains,joints:rows,colliders,failures,structure_passed:!failures.length,
   motion_status:!chains.length?'no_springs_declared':chains.every(s=>s.motion_status==='observed')?'observed':'unconfirmed',
+  collision_status:rows.some(r=>r.collision_status==='invalid')?'invalid':rows.some(r=>r.collision_status==='penetration_observed')?'penetration_observed':!rows.length?'no_springs_declared':rows.every(r=>r.collision_samples>0)?'no_penetration_over_1mm_observed':'coverage_incomplete',
   collision_threshold_m:0.001,collision_scope:'Per-frame spring tail sphere versus configured runtime colliders using three-vrm calculateCollision. Not mesh-to-mesh penetration.',
   scope:'Actual engine updates at 60Hz, three pose drivers, per-joint/chain response, settling and collider distance. Native target ownership and mesh-level penetration remain separate.'};
 }

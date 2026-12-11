@@ -46,3 +46,32 @@ jobs:
             runtime-report.json
             face-landmark-report.json
             stage12-face-evidence/*.png
+  legacy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm install --no-audit --no-fund --save-exact three@0.186.0 @pixiv/three-vrm@3.6.1 playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - name: Obtain pinned UniVRM legacy sample
+        run: |
+          mkdir legacy
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/vrm-c/UniVRM/0c9d3359e661af860938ec250eec79a0ac92df46/Tests/Models/Alicia_vrm-0.51/AliciaSolid_vrm-0.51.vrm' -o legacy/sample.vrm
+          test "$(git hash-object legacy/sample.vrm)" = a5aac1fb97e6a2b8b633aab38bd0193e402f9fdf
+      - name: Execute VRM0 runtime and preserve all evidence
+        run: |
+          set +e
+          node vrm-runtime-check.mjs legacy/sample.vrm legacy/runtime-report.json
+          result=$?
+          set -e
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const r=JSON.parse(fs.readFileSync("legacy/runtime-report.json"));console.log(JSON.stringify({rig:r.rig,spring:r.spring,facial:r.facial,error:r.error},null,2));assert.equal(r.rig?.version,0);assert.equal(r.rig?.passed,true);assert.equal(r.spring?.structure_passed,true);assert.equal(r.spring?.motion_status,"observed");assert.ok(r.spring.chains.length>0);'
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vrm0-runtime-report
+          path: |
+            legacy/runtime-report.json
+            legacy/stage12-face-evidence/*.png
