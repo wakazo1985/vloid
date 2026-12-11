@@ -28,6 +28,22 @@ def execute(cmd, cwd, log, env, timeout):
         subprocess.run([str(x) for x in cmd], cwd=cwd, env=env, stdout=stream,
                        stderr=subprocess.STDOUT, check=True, timeout=timeout)
 
+def native_report_status(report):
+    if report.get("schema") != "vroid-native-domains-v1" or report.get("status") != "pass":
+        raise RuntimeError("Upstream report did not pass")
+    checks = report.get("checks", [])
+    expected = {"face-body", "clothing-wear", "texture-makeup", "hair", "vrm"}
+    names = [item.get("domain") for item in checks]
+    if len(names) != len(expected) or set(names) != expected:
+        raise RuntimeError("Missing or duplicate native checks")
+    if not report.get("model_token_present"):
+        raise RuntimeError("No model token in native report")
+    if any(item.get("status") not in ("pass", "skipped") for item in checks):
+        raise RuntimeError("Native check failed")
+    if any(item.get("status") == "skipped" and item["domain"] != "vrm" for item in checks):
+        raise RuntimeError("Required native read-only domain skipped")
+    return "partial" if any(item.get("status") == "skipped" for item in checks) else "passed"
+
 def native(job, env):
     py=UP/".venv/Scripts/python.exe"
     doctor=UP/"tools/doctor.py"
@@ -39,10 +55,13 @@ def native(job, env):
     execute([py,checks,"--lab",LAB,"--json",report],UP,job/"native.log",env,1800)
     if not report.is_file() or not report.stat().st_size:
         raise RuntimeError("No upstream native report")
-    return {"report":report.name,"report_sha256":digest(report),
+    payload=json.loads(report.read_text(encoding="utf8"))
+    status=native_report_status(payload)
+    return {"status":status,"report":report.name,"report_sha256":digest(report),
+            "checks":payload["checks"],
             "upstream_commit": (UP/"VLOID_UPSTREAM_COMMIT.txt").read_text().strip()
                 if (UP/"VLOID_UPSTREAM_COMMIT.txt").is_file() else "unknown",
-            "scope":"Upstream native domain check exit status; not end-to-end image conversion."}
+            "scope":"Read-only native domains. A passed VRM check inspects an existing file, not a fresh export."}
 
 def gpu(job, env):
     from seethrough_adapter import run
