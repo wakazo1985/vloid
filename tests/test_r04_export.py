@@ -57,4 +57,35 @@ class ExportTests(unittest.TestCase):
             while j.get(name)["status"]=="running" and time.monotonic()<deadline:time.sleep(.02)
             self.assertEqual(j.get(name)["status"],"failed")
             self.assertIn("fixture decomposition",j.file(name,"generation.log").read_text(encoding="utf8"))
+    def test_authenticated_ui_event_and_cancel(self):
+        import app,http.client
+        from unittest.mock import patch
+        from http.server import ThreadingHTTPServer
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/"logs").mkdir()
+            jobs=Jobs(root,threading.Lock(),None,isolated=True)
+            ident="avatar-"+"b"*32;folder=jobs.folder(ident);folder.mkdir(parents=True)
+            jobs.jobs[ident]={"id":ident,"status":"running","stage":"04","completed":[]}
+            jobs.cancellations[ident]=threading.Event()
+            with patch.object(app,"ROOT",root),patch.object(app,"JOBS",jobs),ThreadingHTTPServer(("127.0.0.1",0),app.Handler) as server:
+                t=threading.Thread(target=server.serve_forever);t.start()
+                def request(path,data,token=app.TOKEN,origin=True):
+                    c=http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
+                    try:
+                        headers={"X-Vloid-Token":token,"Origin":f"http://127.0.0.1:{server.server_port}" if origin else "http://invalid"}
+                        c.request("POST",path,json.dumps(data).encode(),headers);r=c.getresponse();r.read();return r.status
+                    finally:c.close()
+                try:
+                    body={"job":ident,"operation":"preview","message":"api_key=fixture-secret"}
+                    self.assertEqual(request("/ui-event",body,"wrong"),403)
+                    self.assertEqual(request("/ui-event",body,origin=False),403)
+                    self.assertFalse((folder/"ui-events.jsonl").exists())
+                    self.assertEqual(request("/ui-event",body),200)
+                    self.assertNotIn("fixture-secret",(folder/"ui-events.jsonl").read_text(encoding="utf8"))
+                    path="/jobs/"+ident+"/cancel"
+                    self.assertEqual(request(path,{},"wrong"),403)
+                    self.assertFalse(jobs.cancellations[ident].is_set())
+                    self.assertEqual(request(path,{}),202)
+                    self.assertTrue(jobs.cancellations[ident].is_set())
+                finally:server.shutdown();t.join()
 if __name__=="__main__":unittest.main()
