@@ -145,13 +145,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return self.reply(404,{"error":"Not found"})
+        if self.path=='/jobs':
+            if self.headers.get('X-Vloid-Token') != TOKEN:return self.reply(403,{'error':'Forbidden'})
+            return self.reply(200,{"jobs":JOBS.history()})
         if self.path.startswith('/jobs/'):
             if self.headers.get('X-Vloid-Token') != TOKEN:return self.reply(403,{'error':'Forbidden'})
             try:
                 parts=self.path.split('/')
                 if len(parts)==3:return self.reply(200,JOBS.get(parts[2]))
                 if len(parts)==4:
-                    p=JOBS.file(parts[2],parts[3])
+                    if parts[3]=='live':
+                        from diagnostic_export import tail
+                        JOBS.get(parts[2])
+                        return self.reply(200,tail(JOBS.folder(parts[2])))
+                    if parts[3]=='diagnostics.zip':
+                        from diagnostic_export import archive
+                        state=JOBS.get(parts[2])
+                        p=archive(ROOT,JOBS.folder(parts[2]),state)
+                    else:p=JOBS.file(parts[2],parts[3])
                     typ={'.png':'image/png','.json':'application/json','.log':'text/plain; charset=utf-8'}.get(p.suffix.lower(),'application/octet-stream')
                     self.send_response(200)
                     self.send_header("Content-Type",typ)
@@ -162,7 +173,10 @@ class Handler(BaseHTTPRequestHandler):
                     import shutil
                     with p.open("rb") as f:shutil.copyfileobj(f,self.wfile)
                     return
-            except (KeyError,OSError):return self.reply(404,{'error':'File unavailable'})
+            except KeyError:return self.reply(404,{'error':'File unavailable'})
+            except (OSError,ValueError,RuntimeError) as exc:
+                logging.exception('Job retrieval failed')
+                return self.reply(422,{'error':str(exc)})
             return self.reply(404,{'error':'Not found'})
         if self.path != "/":
             return self.reply(404, {"error": "Not found"})
