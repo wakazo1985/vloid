@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'vrm-runtime-check.mjs'
+      - 'vrm-expression-check.mjs'
+      - 'tests/r06-expressions.mjs'
       - '.github/workflows/vrm-runtime.yml'
   workflow_dispatch:
 jobs:
@@ -14,11 +16,20 @@ jobs:
         with:
           node-version: '22.16.0'
       - run: npm install --no-audit --no-fund --save-exact three@0.186.0 @pixiv/three-vrm@3.6.1 playwright@1.56.1
+      - run: node --test tests/r06-expressions.mjs
       - run: npx playwright install --with-deps chromium
       - name: Obtain official sample used by three-vrm example
         run: curl --fail --location --retry 3 'https://raw.githubusercontent.com/pixiv/three-vrm/v3.6.1/packages/three-vrm/examples/models/VRM1_Constraint_Twist_Sample.vrm' -o sample.vrm
       - name: Execute actual VRM runtime test
-        run: node vrm-runtime-check.mjs sample.vrm runtime-report.json
+        run: |
+          set +e
+          node vrm-runtime-check.mjs sample.vrm runtime-report.json
+          code=$?
+          set -e
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const r=JSON.parse(fs.readFileSync("runtime-report.json"));assert.equal(r.engine,"@pixiv/three-vrm");assert.ok(r.facial);assert.equal(r.facial.version,1);assert.equal(r.facial.required.length,13);assert.equal(r.passed,Number(process.argv[1])===0);assert.ok(r.raw_arm_rotation>.01);assert.ok(r.raw_arm_restored<.001);if(!r.passed)assert.equal(Number(process.argv[1]),4);console.log(JSON.stringify(r.facial,null,2));' "$code"
+          # The constraint/twist sample is not a complete streaming avatar. Its
+          # strict facial acceptance result is recorded separately, never bypassed
+          # for a generated VRM. Synthetic engine fixtures assert positive cases.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
