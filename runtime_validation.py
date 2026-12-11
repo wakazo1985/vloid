@@ -46,9 +46,14 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if trial.returncode:raise RuntimeError("Face landmark analysis failed; see face-landmarks log")
     observed=json.loads(landmark_report.read_text(encoding="utf8"))
     if observed.get("status") not in ("observed","not_confirmed","unmeasured"):raise RuntimeError("Invalid face landmark report")
+    from face_landmark_validation import MOUTHS,BLINKS
+    expected_frames={"neutral","neutral-repeat","neutral-restored",*MOUTHS,*BLINKS}
+    if set(observed.get("frames",{}))!=expected_frames:raise RuntimeError("Incomplete face landmark evidence")
     for name,frame in observed["frames"].items():
         if frame.get("sha256")!=digest(out/"stage12-face-evidence"/(name+".png")):raise RuntimeError("Face landmark evidence identity mismatch")
-    r["landmark_observation"]=observed["status"]
+    r["landmark_observation"]={"status":observed["status"],"report":landmark_report.name,"sha256":digest(landmark_report),"anatomical_review_required":True}
+    from job_diagnostics import atomic_json
+    atomic_json(report,r)
     if export_report["inspection"]["spring_bone"]["chains"]>0 and r.get("spring_motion_observed") is not True:
         raise RuntimeError("Exported springs did not move in external runtime")
     return r
