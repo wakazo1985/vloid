@@ -3,11 +3,11 @@
 <title>VLOID 開発版</title>
 <style>
 *{box-sizing:border-box}body{background:#11151b;color:#edf1f5;font:16px system-ui;margin:0}main{max-width:1050px;margin:auto;padding:32px}h1{margin:0}small{color:#aab3bd}section{background:#1c232d;border:1px solid #343e49;border-radius:10px;padding:20px;margin-top:20px}button{background:#d7e8f8;color:#152433;border:0;border-radius:6px;padding:12px 22px;font-weight:bold;cursor:pointer}button:disabled{opacity:.5}canvas{max-width:100%;max-height:65vh;object-fit:contain}#drop{border:2px dashed #60748b;padding:25px;text-align:center;border-radius:8px}pre{white-space:pre-wrap;word-break:break-word}label{display:block;margin:12px 0}
-</style><main><h1>VLOID</h1><small>0.2.0 / 自動生成実験版 — 実機未検証</small>
+</style><main><h1>VLOID</h1><small>0.4.0 / 画像解析強化・自動生成実験版 — 実機未検証</small>
 <section><div id="drop">画像をドラッグ＆ドロップ、または選択<label><input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label></div>
-<p><label>画像の種類 <select id="mode"><option value="photo">人物写真（MediaPipe）</option><option value="anime">イラスト（Anime Face Detector）</option></select></label><button id="run" disabled>顔・身体を解析</button> <button id="split" disabled>イラストのパーツ分解（PSD）</button> <button id="generate" disabled>VRoid自動生成（実験版）</button> <span id="status" role="status">画像を選択してください</span></p>
+<p><label>画像の種類 <select id="mode"><option value="photo">人物写真（MediaPipe）</option><option value="anime">イラスト（Anime Face Detector）</option></select></label><button id="run" disabled>画像を解析（顔・身体・パーツ）</button> <button id="split" disabled>イラストのパーツ分解（PSD）</button> <button id="generate" disabled>VRoid自動生成（実験版）</button> <span id="status" role="status">画像を選択してください</span></p>
 <canvas id="canvas"></canvas><pre id="report"></pre></section>
-<section><small>イラスト解析には初回 setup-anime.cmd が必要です。検出精度は未検証。外部への画像送信は行いません。結果は output/ に保存されます。</small></section>
+<section><small>イラスト解析にはGUIセットアップでイラスト解析を選択してください。写真はMediaPipeの可視領域、イラストはSee-throughの推定レイヤーを保存します。結果は output/ に保存されます。</small></section>
 </main><script>
 const $=id=>document.getElementById(id), canvas=$('canvas'), ctx=canvas.getContext('2d');
 let selected=null, preview=null;
@@ -27,7 +27,7 @@ $('drop').ondragover=e=>e.preventDefault();
 $('drop').ondrop=e=>{e.preventDefault();if(!$('file').disabled)select(e.dataTransfer.files[0])};
 $('run').onclick=async()=>{
   if(!selected)return;
-  $('run').disabled=true;$('split').disabled=true;$('generate').disabled=true;$('file').disabled=true;$('status').textContent='解析中';
+  $('run').disabled=true;$('split').disabled=true;$('generate').disabled=true;$('file').disabled=true;$('status').textContent=$('mode').value==='anime'?'顔・身体・See-throughパーツ解析中':'顔・身体・写真の領域解析中';
   try{
     const res=await fetch('/analyze',{method:'POST',headers:{'X-Vloid-Token':'__TOKEN__','X-Vloid-Mode':$('mode').value,'Content-Type':'application/octet-stream'},body:selected});
     const data=await res.json();if(!res.ok)throw Error(data.error);
@@ -36,7 +36,7 @@ $('run').onclick=async()=>{
       ctx.fillStyle=color; for(const p of items){if(p.visibility!==undefined&&p.visibility<0.5)continue;ctx.beginPath();ctx.arc(p.x*canvas.width,p.y*canvas.height,r,0,2*Math.PI);ctx.fill()}
     }
     $('status').textContent=data.status==='no_detection'?'検出できませんでした':'解析終了（3D生成なし）';
-    $('report').textContent='顔: '+data.face.length+' 点 ('+data.face_engine+') / 身体: '+data.pose.length+' 点\n保存: '+data.report_file+'\n'+data.warnings.join('\n');
+    $('report').textContent='顔: '+data.face.length+' 点 ('+data.face_engine+') / 身体: '+data.pose.length+' 点\nパーツ: '+(data.layers||[]).map(p=>p.name).join('、')+'\n保存: '+data.report_file+'\n'+data.warnings.join('\n')+(data.photo_parts?'\n'+data.photo_parts.limitations:'\nイラストの分解結果はAIの推定です。');
   }catch(e){$('status').textContent='エラー: '+e.message}
   finally{$('run').disabled=false;$('split').disabled=false;$('generate').disabled=false;$('file').disabled=false}
 };
