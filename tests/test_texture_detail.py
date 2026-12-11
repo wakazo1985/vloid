@@ -59,8 +59,8 @@ class ExtendedUVTests(unittest.TestCase):
                     return {**b,"preview":{"png_sha256":"bad" if bad else digest(png)},"native_import":{**b,"settled":True,"promoted_to_top":True,"layer":new}}
                 if name=="export_texture_layer":return {**b,"path":str(exported),"sha256":digest(exported)}
                 raise AssertionError(name)
-            def propose(kind,ctx,image=None):
-                return {"extended":{"regions":["r"],"hair":[],"toenails":kind=="toenail","handnails":False,"note":""},"marks":{"marks":[] if kind=="toenail" else [mark()],"note":""},"nails":{"nails":[{"id":"nail","color":[1,0,0,1]}],"note":""}}[kind]
+            def propose(operation,ctx,image=None):
+                return {"extended":{"regions":["r"],"hair":[],"toenails":kind=="toenail","handnails":False,"note":""},"marks":{"marks":[] if kind=="toenail" else [mark()],"note":""},"nails":{"nails":[{"id":"nail","color":[1,0,0,1]}],"note":""}}[operation]
             task=extend_textures(call,propose,out,lab,{})
             if bad:
                 with self.assertRaisesRegex(RuntimeError,"preview"):asyncio.run(task)
