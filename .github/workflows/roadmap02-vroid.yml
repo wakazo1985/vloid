@@ -20,9 +20,17 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force output/roadmap02 | Out-Null
-          git clone --depth 1 https://github.com/froz3ncore/VRoid-Character-MCP.git output/roadmap02/VRoid-Character-MCP
+          $up = 'output/roadmap02/VRoid-Character-MCP'
+          $expected = 'a7fe1d0945b4691727cfabd7c0915dbaac64025f'
+          git init $up
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git -C output/roadmap02/VRoid-Character-MCP rev-parse HEAD | Set-Content output/roadmap02/vroid-revision.txt
+          git -C $up fetch --depth 1 https://github.com/froz3ncore/VRoid-Character-MCP.git $expected
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C $up checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $actual = (git -C $up rev-parse HEAD).Trim()
+          if ($actual -ne $expected) { throw "Unexpected upstream commit: $actual" }
+          $actual | Set-Content output/roadmap02/vroid-revision.txt
       - name: Install upstream dependencies and run published checks
         shell: powershell
         working-directory: output/roadmap02/VRoid-Character-MCP
