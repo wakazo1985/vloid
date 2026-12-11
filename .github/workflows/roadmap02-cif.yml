@@ -1,0 +1,47 @@
+name: Roadmap 02 - CustomItemForge upstream tests
+on:
+  push:
+    paths:
+      - '.github/workflows/roadmap02-cif.yml'
+  workflow_dispatch:
+jobs:
+  upstream-tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve upstream and record revision
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force output/roadmap02 | Out-Null
+          git clone --depth 1 https://github.com/P3M-ACTF/CustomItemForge.git output/roadmap02/CustomItemForge
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C output/roadmap02/CustomItemForge rev-parse HEAD | Set-Content output/roadmap02/cif-revision.txt
+      - name: Install and test upstream without modifications
+        shell: pwsh
+        run: |
+          $root = $PWD.Path
+          python -m venv output/roadmap02/cif-venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = Join-Path $root 'output/roadmap02/cif-venv/Scripts/python.exe'
+          $env:PIP_CACHE_DIR = Join-Path $root 'output/roadmap02/pip-cache'
+          Push-Location output/roadmap02/CustomItemForge
+          try {
+            & $python -m pip install -e '.[dev]'
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & ../cif-venv/Scripts/custom-item-forge.exe --help
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $python -m pytest -ra --junitxml=../cif-results.xml
+            exit $LASTEXITCODE
+          } finally { Pop-Location }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roadmap02-cif-results
+          path: |
+            output/roadmap02/cif-revision.txt
+            output/roadmap02/cif-results.xml
+          if-no-files-found: warn
