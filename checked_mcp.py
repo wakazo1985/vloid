@@ -1,5 +1,6 @@
 """Validate every MCP request against the actual session's published input schema."""
-import json,time
+import json,time,uuid
+from detail_diagnostics import record,error
 from pathlib import Path
 
 class CheckedSession:
@@ -19,13 +20,19 @@ class CheckedSession:
         if missing:raise RuntimeError("Pinned MCP tools missing: "+", ".join(sorted(missing)))
     @classmethod
     async def connect(cls,toolset,root,log):
-        catalog=json.loads((Path(root)/"docs/03-tool-catalog.json").read_text(encoding="utf8"))
-        return cls(toolset.direct_call_tool,await toolset.list_tools(),catalog,log)
+        record(log,tool="list_tools",status="connecting")
+        try:
+            catalog=json.loads((Path(root)/"docs/03-tool-catalog.json").read_text(encoding="utf8"))
+            instance=cls(toolset.direct_call_tool,await toolset.list_tools(),catalog,log)
+            record(log,tool="list_tools",status="connected",tool_count=len(instance.schemas))
+            return instance
+        except BaseException as exc:
+            record(log,tool="list_tools",status="connection_failed",**error(exc));raise
     def record(self,entry):
-        with self.log.open("a",encoding="utf8") as f:f.write(json.dumps(entry,ensure_ascii=False,allow_nan=False)+"\n")
+        record(self.log,**entry)
     async def __call__(self,name,args):
         start=time.monotonic()
-        entry={"tool":name,"keys":sorted(args) if isinstance(args,dict) and all(isinstance(k,str) for k in args) else [],"status":"rejected"}
+        entry={"call_id":uuid.uuid4().hex,"arguments":args,"tool":name,"keys":sorted(args) if isinstance(args,dict) and all(isinstance(k,str) for k in args) else [],"status":"rejected"}
         try:
             if name not in self.catalog or name not in self.schemas:raise ValueError("Unknown MCP tool")
             if not isinstance(args,dict) or not all(isinstance(k,str) for k in args):raise ValueError("Invalid argument object")
@@ -37,12 +44,12 @@ class CheckedSession:
             json.dumps(args,allow_nan=False)
             self.schemas[name].validate(args)
         except Exception as exc:
-            entry["error_type"]=type(exc).__name__;self.record(entry);raise
+            entry.update(error(exc));self.record(entry);raise
         entry["status"]="sent";self.record(entry)
         try:
             result=await self.call(name,args)
         except BaseException as exc:
-            self.record({**entry,"status":"failed","error_type":type(exc).__name__,"seconds":round(time.monotonic()-start,3)})
+            self.record({**entry,"status":"failed",**error(exc),"seconds":round(time.monotonic()-start,3)})
             raise
-        self.record({**entry,"status":"returned","seconds":round(time.monotonic()-start,3)})
+        self.record({**entry,"status":"returned","response":result,"seconds":round(time.monotonic()-start,3)})
         return result
