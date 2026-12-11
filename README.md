@@ -33,3 +33,6 @@ OS・ブラウザ自体のキャッシュなどはアプリによる完全な制
 - VRoid髪・衣装制御候補: https://github.com/froz3ncore/VRoid-Character-MCP
 - 代替候補: https://github.com/mcjo79/vroid-mcp
 上記のVRoid連携コードは非公式。取り込み、配布、互換性は別途検証する。
+
+## イラスト顔解析
+初回 setup.cmd の後に setup-anime.cmd を実行すると、hystsの公開済み anime-face-detector 0.1.0 とそのモデルを別環境に導入します。画面の画像種類をイラストに変更してください。顔28点の推論を公開ライブラリへ委譲します。CPU版を使用。モデル取得後の顔解析はオフライン設定です。動作・精度は未検証。詳細は docs/UPSTREAM.md。
