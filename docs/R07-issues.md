@@ -46,3 +46,9 @@ implemented = コードあり・最新CI未確認。native_unverified = 実機�
 
 - 3a4fd769: https://github.com/wakazo1985/vloid/actions/runs/48826386637 — 両形式・全フレーム実行成功。https://github.com/wakazo1985/vloid/actions/runs/48826386789 — Windows/Ubuntu契約試験合格。
 - 4b8ca197: https://github.com/wakazo1985/vloid/actions/runs/48826004445 — 修正前VROIDチェックポイントと髪ガイド位置設定経路の契約試験合格。
+
+- 0bc1ea3d: https://github.com/wakazo1985/vloid/actions/runs/48829402598 — Windows/Ubuntu契約試験全件合格。復元統合試験の不合格を修正。衣装・装飾・髪の除去とチェックポイント復元を模擬APIで検証。実機の証明ではない。
+- 477b4cec: https://github.com/wakazo1985/vloid/actions/runs/48826786265 — 両形式全フレーム検査全ジョブ合格。https://github.com/wakazo1985/vloid/actions/runs/48826785379 — 両OS契約試験合格。
+
+## 検証範囲の区別（原ロードマップ準拠）
+R07の規格・構造・駆動試験とR09のWindows実生成・映像受入れを分離する。07-14〜17の公開サンプルの既存交差を修正したとは主張しない。配布元のVROIDを持たないサンプルは検出器の試験対象であり、元VROID修正の受入れ対象ではない。07-05〜10、13、23〜24、27〜28等のネイティブ動作は実生成での証拠をR09で取得するが、未検証の状態は維持する。R07の実装不足（静的髪の意図判定・一般形状修正・試行制限等）をR09へ単純移管して完了としない。最終出力の同一性・設定照合の追加修正は再試験が必要。

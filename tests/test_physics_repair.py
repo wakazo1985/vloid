@@ -376,6 +376,11 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                         joints.append({"key":"coat-j","index":len(joints)})
                         meshes.append({"key":"coat-m","index":len(meshes),"joint_keys":["coat-j"]})
                     if state["acc"]:meshes.append({"key":"glasses-m","index":len(meshes),"joint_keys":[],"rigid_humanoid_binding":"head"})
+                    template=r["spring"]["joints"][0] if r["spring"]["joints"] else {"settings":{"stiffness":.5,"drag":.4}}
+                    r["spring"]["joints"]=[]
+                    for j in joints:
+                        j.update(name=j["key"],child=None)
+                        r["spring"]["joints"].append({**copy.deepcopy(template),"index":j["index"],"name":j["name"],"child":None,"settings":{"stiffness":state["stiffness"] if j["key"]=="hair-j" else .5,"drag":.4}})
                     r["export_inventory"]={"joints":joints,"meshes":meshes}
                     dest.write_text(json.dumps(r),encoding="utf8");return SimpleNamespace(returncode=0)
                 with patch("physics_repair.collect",collect),patch("physics_repair.subprocess.run",run):

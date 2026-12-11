@@ -91,3 +91,18 @@ class CoverageIntentTests(unittest.TestCase):
     def test_baseline_interior_crossing_is_rejected(self):
         r=verify_mesh_quality({"status":"baseline_intersections_observed","errors":[],"pairs":[{"a":0,"b":1,"neutral":True,"neutral_crossing":True,"new_intersection_samples":0}]})
         self.assertFalse(r["passed"]);self.assertEqual(len(r["interior_crossing_failures"]),1)
+
+class FinalPhysicsIdentityTests(unittest.TestCase):
+    def test_final_export_requires_same_geometry_and_settings_not_same_index(self):
+        import copy
+        from runtime_validation import physics_export_signature,verify_final_physics_signature
+        a={"export_inventory":{"joints":[{"key":"j","index":0,"name":"hair","child":None}],"meshes":[{"key":"m","index":1,"geometry_sha256":"a","joint_keys":["j"]}]},"spring":{"joints":[{"index":0,"name":"hair","child":None,"settings":{"stiffness":.5}}]}}
+        trial={"status":"not_needed","final_export_signature":physics_export_signature(a)}
+        b=copy.deepcopy(a)
+        b["spring"]["joints"][0]["index"]=3;b["export_inventory"]["joints"][0]["index"]=3;b["export_inventory"]["meshes"][0]["index"]=4
+        self.assertEqual(verify_final_physics_signature(trial,b)["status"],"observed")
+        b["spring"]["joints"][0]["settings"]["stiffness"]=.7
+        with self.assertRaises(RuntimeError):verify_final_physics_signature(trial,b)
+        b["spring"]["joints"][0]["settings"]["stiffness"]=.5;b["export_inventory"]["meshes"][0]["geometry_sha256"]="b"
+        with self.assertRaises(RuntimeError):verify_final_physics_signature(trial,b)
+        with self.assertRaises(RuntimeError):verify_final_physics_signature({"status":"unresolved"},a)

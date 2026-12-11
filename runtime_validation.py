@@ -170,6 +170,38 @@ def classify_target_coverage(inventory,report):
     covered={i for t in targets if t.get("status")=="observed_control_response" for i in t.get("runtime_joints",[])}
     return {"unresolved_targets":unresolved,"unowned_runtime_joints":sorted(set(springs)-covered)}
 
+def physics_export_signature(report):
+    inventory=report.get("export_inventory",{})
+    def unique(rows):
+        out={}
+        for row in rows:
+            key=row["key"]
+            if key in out or row.get("ambiguous_bone_paths"):
+                raise RuntimeError("Ambiguous physics export identity: "+key)
+            out[key]={k:v for k,v in row.items() if k!="index"}
+        return out
+    joints=unique(inventory.get("joints",[]))
+    meshes=unique(inventory.get("meshes",[]))
+    if not meshes:raise RuntimeError("Missing physics export mesh evidence")
+    rows=report["spring"]["joints"]
+    indexed={j["index"]:j for j in inventory.get("joints",[])}
+    settings={}
+    for row in rows:
+        ident=indexed.get(row["index"])
+        if ident is None or ident["key"] in settings:raise RuntimeError("Unmatched or duplicate physics spring identity")
+        if any(ident.get(k)!=row.get(k) for k in ("name","child")):raise RuntimeError("Physics joint identity differs")
+        settings[ident["key"]]=row["settings"]
+    if settings.keys()!=joints.keys():raise RuntimeError("Missing physics spring settings")
+    return {"joints":joints,"meshes":meshes,"settings":settings}
+
+def verify_final_physics_signature(trial,report):
+    if trial.get("status") not in ("not_needed","candidate_accepted"):
+        raise RuntimeError("Native physics trial did not succeed")
+    expected=trial.get("final_export_signature")
+    if not isinstance(expected,dict) or expected!=physics_export_signature(report):
+        raise RuntimeError("Final VRM differs from verified native physics export")
+    return {"status":"observed","meshes":len(expected["meshes"]),"joints":len(expected["joints"])}
+
 def _verify_vrm_runtime(root,out,export_report,env):
     root=Path(root);out=Path(out)
     vrm=out/(out.name+".vrm")
@@ -196,8 +228,10 @@ def _verify_vrm_runtime(root,out,export_report,env):
     r["native_body_correspondence"]=compare_native_weighted_bones(json.loads((out/"stage12-rig-before.json").read_text(encoding="utf8")),r.get("export_inventory",{}))
     r["native_physics_inventory"]=native_physics_inventory(native,r["spring"],r.get("spring_targets"))
     trial_path=out/"stage11-physics-trials"/"report.json"
+    if not trial_path.is_file():raise RuntimeError("Missing native physics trial evidence")
     if trial_path.is_file():
         trial=json.loads(trial_path.read_text(encoding="utf8"))
+        r["native_physics_inventory"]["final_export_verification"]=verify_final_physics_signature(trial,r)
         r["native_physics_inventory"]["correction_evidence"]={"status":trial.get("status"),"accepted_options":trial.get("result",{}).get("options",[]),
             "observed_control_changes":[{"option":x.get("option"),"exported_changes":x.get("exported_control_changes",[]),"retained":x.get("retained",False)} for x in trial.get("trials",[])],
             "scope":"Empirical export-setting response, not exclusive mesh ownership"}
@@ -232,10 +266,9 @@ def _verify_vrm_runtime(root,out,export_report,env):
             if kind!="hair":continue
             g=groups.get((target["category"],target["id"]))
             if not g or g.get("status") not in ("observed_control_response","shared_or_ambiguous_control_response") or not g.get("restored_export_verified"):continue
-            indices=[j["index"] for j in g["joints"]]
-            final_joints={j["index"]:j for j in r["spring"]["joints"]}
+            if any(not j.get("key") or j["key"] not in joint_by_key for j in g["joints"]):continue
+            indices=[joint_by_key[j["key"]]["index"] for j in g["joints"]]
             if not indices or any(i not in joint_targets or not joint_targets[i]["meshes"] for i in indices):continue
-            if any(i["index"] not in final_joints or any(final_joints[i["index"]].get(k)!=i.get(k) for k in ("name","child")) for i in g["joints"]):continue
             target["status"]="shared_control_pending" if g["status"]=="shared_or_ambiguous_control_response" else "observed_control_response"
             target["runtime_joints"]=indices
             target["runtime_chains"]=[c["index"] for c in chains if set(indices)&set(c["runtime_indices"])]

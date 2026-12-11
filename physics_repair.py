@@ -7,7 +7,7 @@ from assembly import status,hair_geometry,inventory
 from face_body_fit import payload,equal_value,save_json,number,list_domain
 from outfit_fit import scoped_parameters
 from native_output import check_file,digest,check_vroid
-from runtime_validation import verify_collider_quality,verify_mesh_quality
+from runtime_validation import verify_collider_quality,verify_mesh_quality,physics_export_signature
 from native_validation import collect,same,native_hair_targets,CLOTHING_TYPES
 
 def quality(report):
@@ -147,7 +147,14 @@ def hair_mapping_options(state):
             yield {"category":category,"id":ident,"group_id":gid,"old":old,"new":new,"property":"stiffness"}
 
 def joint_mapping_signature(report):
-    return {(j["index"],j["name"],j.get("child")):j["settings"] for j in report["spring"]["joints"]}
+    rows=report.get("spring",{}).get("joints",[])
+    keys={j["index"]:j["key"] for j in report.get("export_inventory",{}).get("joints",[])}
+    result={}
+    for j in rows:
+        key=keys.get(j["index"],(j["index"],j.get("name"),j.get("child")))
+        if key in result:raise RuntimeError("Ambiguous spring mapping signature")
+        result[key]=j["settings"]
+    return result
 
 async def map_hair_targets(initial,options,apply,measure,restore,record):
     """Causal association on the same native model. Every probe is restored.
@@ -163,7 +170,8 @@ async def map_hair_targets(initial,options,apply,measure,restore,record):
             await apply(option)
             trial=await measure("map-"+str(i))
             delta=exported_stiffness_changes(initial,trial)
-            row["joints"]=[{"index":j["index"],"name":j["name"],"child":j["child"]} for j in delta]
+            keys={j["index"]:j["key"] for j in initial.get("export_inventory",{}).get("joints",[])}
+            row["joints"]=[{"index":j["index"],"name":j["name"],"child":j["child"],**({"key":keys[j["index"]]} if j["index"] in keys else {})} for j in delta]
             row["status"]="observed_control_response" if delta else "no_isolated_export_response"
         finally:
             await restore(option)
@@ -228,6 +236,8 @@ async def probe_worn_targets(targets,baseline,remove,measure,reopen,record):
             await reopen()
         restored=await measure("item-restored-"+str(i))
         if export_identity(restored)!=initial:raise RuntimeError("Native checkpoint export identity differs after reopen")
+        if joint_mapping_signature(restored)!=joint_mapping_signature(baseline):
+            raise RuntimeError("Native checkpoint spring settings differ after reopen")
         row["restored_export_verified"]=True
         rows.append(row);record(row)
     return rows
@@ -505,6 +515,8 @@ async def repair_native_physics(call,root,out,lab,env,version):
         final_state=await collect(call,token)
         final_report=await measure("mapping-baseline")
         if not quality(final_report):raise RuntimeError("Final native physics export failed repeat validation")
+        if "export_inventory" in final_report:receipt["final_export_signature"]=physics_export_signature(final_report)
+        persist()
         def record_mapping(row):receipt["mapping_trials"].append(copy.deepcopy(row));persist()
         # Rebase the expected state for isolated reversible mapping probes.
         expected.clear();expected.update(copy.deepcopy(final_state))
