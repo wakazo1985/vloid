@@ -203,10 +203,13 @@ async def fit_outfit(call,propose,out):
         categories=[catalog[i]["category"] for i in ids]
         if len(set(categories))!=len(categories) or ("ClothingSet" in categories and categories[0]!="ClothingSet"):raise ValueError("Conflicting preset order")
         record("outfit_plan",plan)
+        exact_selected=[]
         for ident in ids:
             live=await clothing_catalog(call,token)
             if ident not in live:raise RuntimeError("Preset changed")
-            if live[ident].get("selected"):continue
+            if live[ident].get("selected"):
+                exact_selected.append(ident)
+                continue
             r=checked(await call("apply_clothing_preset",{"expected_model":token,"preset_id":ident}),token)
             record("apply_clothing_preset",r)
             if r.get("settled") is not True:raise RuntimeError("Preset unsettled")
@@ -215,6 +218,16 @@ async def fit_outfit(call,propose,out):
             elif not r.get("selected"):
                 if r.get("confirmation")!="model_changed_without_preset_checkmark" or not r.get("changed"):raise RuntimeError("Preset selection unconfirmed")
                 report["limitations"].append("Composite outfit changed without exact preset checkmark; visual review required.")
+            else:
+                exact_selected.append(ident)
+        # Separate preset selection verification from subsequent template/UV edits.
+        live=await clothing_catalog(call,token)
+        missing=[i for i in exact_selected if not live.get(i,{}).get("selected")]
+        conflicts=[i for i in missing if catalog[i]["category"]!="ClothingSet"]
+        if conflicts:raise RuntimeError("Clothing presets replaced by later selections: "+str(conflicts))
+        if missing:
+            report["limitations"].append("ClothingSet checkbox changed after individual items; exact full set is not confirmed.")
+        record("preset_readback",{"confirmed":[i for i in exact_selected if i not in missing],"composite_unconfirmed":missing})
         shoe=await fit_shoes(call,propose,token,record)
         report["shoe"]=shoe
         regions=checked(await call("list_texture_regions",{"expected_model":token}),token)["regions"]
