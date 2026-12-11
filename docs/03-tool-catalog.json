@@ -1,0 +1,5446 @@
+{
+  "upstream": "froz3ncore/VRoid-Character-MCP",
+  "revision": "a7fe1d0945b4691727cfabd7c0915dbaac64025f",
+  "tool_count": 158,
+  "toolset_hash": "sha256:def1f1d25d98948212757a5ef89afbbfacb5e1a4df484797aa9d1cfce550d1b8",
+  "scope": "Input schema from upstream generated reference cross-checked with baseline. Purpose/output overview is Japanese summary, not a formal output schema. Policies are planned, not implemented.",
+  "agent_exposed_count": 23,
+  "batch_referenced_count": 5,
+  "tools": [
+    {
+      "name": "restart_session",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "専用コピー再起動・新モデルID",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "discard_unsaved",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#restart_session"
+    },
+    {
+      "name": "get_status",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "状態・モデルID・ツール指紋",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "アプリ制御専用",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#get_status"
+    },
+    {
+      "name": "attach_open_vroid",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "利用者の開いたウィンドウに接続",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "pid",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "discard_copy_unsaved",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "自動生成除外",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#attach_open_vroid"
+    },
+    {
+      "name": "detach_open_vroid",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "既存ウィンドウから切断",
+      "annotations": "edit",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "自動生成除外",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#detach_open_vroid"
+    },
+    {
+      "name": "get_attached_state",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "中断状態と復旧トークン",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "自動生成除外",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#get_attached_state"
+    },
+    {
+      "name": "acknowledge_attached_state",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "復旧確認・編集再開",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "recovery_token",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "自動生成除外",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#acknowledge_attached_state"
+    },
+    {
+      "name": "return_to_main_menu",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "メニュー遷移・メニューID",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "discard_unsaved",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#return_to_main_menu"
+    },
+    {
+      "name": "create_from_menu",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "テンプレート新規モデル",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_menu",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "variant",
+          "type": "string",
+          "required": false,
+          "default_text": "`F00`"
+        },
+        {
+          "name": "confirm_attached",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新メニューtoken"
+      ],
+      "policy": "アプリ制御専用",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#create_from_menu"
+    },
+    {
+      "name": "open_from_menu",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "保存済みモデル読込",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_menu",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "confirm_attached",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新メニューtoken"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#open_from_menu"
+    },
+    {
+      "name": "exit_vroid",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "対象セッション終了",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "discard_unsaved",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "close_attached",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#exit_vroid"
+    },
+    {
+      "name": "get_help",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "登録スキーマ・操作説明",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "topic",
+          "type": "string",
+          "required": false,
+          "default_text": "`overview`"
+        },
+        {
+          "name": "language",
+          "type": "string",
+          "required": false,
+          "default_text": "`en`"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "アプリ制御専用",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#get_help"
+    },
+    {
+      "name": "run_batch",
+      "group": "セッション・状態",
+      "stage": "03/09",
+      "purpose": "順次実行結果・部分失敗",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "operations",
+          "type": "list[object]",
+          "required": true
+        },
+        {
+          "name": "stop_on_error",
+          "type": "boolean",
+          "required": false,
+          "default_text": "true"
+        },
+        {
+          "name": "include_images",
+          "type": "boolean",
+          "required": false,
+          "default_text": "true"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#run_batch"
+    },
+    {
+      "name": "list_parameters",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "型付きパラメーター一覧・範囲・単位",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "domain",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "default_text": "0"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "default_text": "200"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_parameters"
+    },
+    {
+      "name": "set_parameters",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "型付き設定結果・適用済み項目",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "domain",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "changes",
+          "type": "list[ParameterChange]",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_parameters"
+    },
+    {
+      "name": "list_presets",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "プリセットID一覧・ページ情報",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "area",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "default_text": "0"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "default_text": "100"
+        },
+        {
+          "name": "search",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "owned_only",
+          "type": "boolean",
+          "required": false,
+          "default_text": "true"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_presets"
+    },
+    {
+      "name": "preview_presets",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "プリセット画像・マニフェスト",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "area",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "preset_ids",
+          "type": "list[string]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preview_presets"
+    },
+    {
+      "name": "apply_preset",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "プリセット適用結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "area",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "preset_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "preserve_material",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#apply_preset"
+    },
+    {
+      "name": "list_face_params",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "顔スライダーID・値・範囲",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": true,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_face_params"
+    },
+    {
+      "name": "set_face_params",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "顔編集結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "changes",
+          "type": "list[FaceChange]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_face_params"
+    },
+    {
+      "name": "list_body_params",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "体型スライダーID・値・範囲",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": true,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_body_params"
+    },
+    {
+      "name": "set_body_params",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "体型編集結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "changes",
+          "type": "list[FaceChange]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_body_params"
+    },
+    {
+      "name": "list_clothing_params",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "着用衣装スライダー一覧",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_clothing_params"
+    },
+    {
+      "name": "set_clothing_params",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "衣装編集結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "changes",
+          "type": "list[FaceChange]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_clothing_params"
+    },
+    {
+      "name": "list_hair_presets",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "髪プリセット一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "default_text": "0"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "default_text": "100"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_hair_presets"
+    },
+    {
+      "name": "apply_hair_preset",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "髪プリセット適用",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "preset_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#apply_hair_preset"
+    },
+    {
+      "name": "list_clothing_presets",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "衣装プリセット一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "offset",
+          "type": "integer",
+          "required": false,
+          "default_text": "0"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "default_text": "100"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_clothing_presets"
+    },
+    {
+      "name": "apply_clothing_preset",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "衣装プリセット適用",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "preset_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#apply_clothing_preset"
+    },
+    {
+      "name": "list_shoe_templates",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "靴テンプレート一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_shoe_templates"
+    },
+    {
+      "name": "add_shoe_template",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "靴の追加結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "template_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#add_shoe_template"
+    },
+    {
+      "name": "get_height",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "現在の身長",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#get_height"
+    },
+    {
+      "name": "set_height",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "身長調整結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "centimeters",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "tolerance_cm",
+          "type": "number",
+          "required": false,
+          "default_text": "0.05"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_height"
+    },
+    {
+      "name": "undo",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "履歴の取り消し",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "steps",
+          "type": "integer",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#undo"
+    },
+    {
+      "name": "redo",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "履歴の再適用",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "steps",
+          "type": "integer",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#redo"
+    },
+    {
+      "name": "save_as",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "新規VROIDスナップショット",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": true,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#save_as"
+    },
+    {
+      "name": "open_character",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "保存モデルの読込",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "discard_unsaved",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#open_character"
+    },
+    {
+      "name": "save_character",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "関連付け済みファイルへの保存",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "自動生成除外",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#save_character"
+    },
+    {
+      "name": "save_character_as",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "新規パスへの保存・関連付け",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "自動生成除外",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#save_character_as"
+    },
+    {
+      "name": "new_character",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "テンプレートから新規作成",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "variant",
+          "type": "string",
+          "required": false,
+          "default_text": "`F00`"
+        },
+        {
+          "name": "discard_unsaved",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#new_character"
+    },
+    {
+      "name": "list_parts",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "交換可能な部位一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_parts"
+    },
+    {
+      "name": "replace_part",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "部位交換結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "part_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#replace_part"
+    },
+    {
+      "name": "save_custom_items",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "部位別カスタムアイテム保存",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "types",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#save_custom_items"
+    },
+    {
+      "name": "export_vrm",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "VRMファイル生成結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "required": false,
+          "default_text": "1"
+        },
+        {
+          "name": "title",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "author",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "model_version",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "options",
+          "type": "object | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "leave",
+          "type": "boolean | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": true,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_vrm"
+    },
+    {
+      "name": "get_vrm_export_options",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "現在の出力設定・選択肢",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "leave",
+          "type": "boolean",
+          "required": false,
+          "default_text": "true"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#get_vrm_export_options"
+    },
+    {
+      "name": "set_body_size",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "身体サイズ調整結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "height_cm",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "weight_kg",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "variant",
+          "type": "string",
+          "required": false,
+          "default_text": "`F00`"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_body_size"
+    },
+    {
+      "name": "vroid_measure",
+      "group": "基本編集・保存",
+      "stage": "05/06/07/11",
+      "purpose": "モデル計測値",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#vroid_measure"
+    },
+    {
+      "name": "list_groups",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "グループID・所有情報",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_groups"
+    },
+    {
+      "name": "list_group_parameters",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "グループの型付き制御一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "kind",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_group_parameters"
+    },
+    {
+      "name": "set_group_parameters",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "グループ編集結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "changes",
+          "type": "list[object]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_group_parameters"
+    },
+    {
+      "name": "list_sections",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "現在の部位区分",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_sections"
+    },
+    {
+      "name": "list_categories",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "カテゴリID・グループ一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "section",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_categories"
+    },
+    {
+      "name": "enter_category",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "カテゴリに対応するグループ解決",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "section",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#enter_category"
+    },
+    {
+      "name": "remove_items",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "指定部位の除去",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "group",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#remove_items"
+    },
+    {
+      "name": "apply_custom_item",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "カスタムアイテム適用",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#apply_custom_item"
+    },
+    {
+      "name": "apply_custom_item_by_key",
+      "group": "部位・グループ・登録素材",
+      "stage": "05/06/07/09",
+      "purpose": "登録キーでアイテム適用",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#apply_custom_item_by_key"
+    },
+    {
+      "name": "sync_preset_cache",
+      "group": "プリセットカタログ・比較画角",
+      "stage": "05/06/07/10",
+      "purpose": "プリセットキャッシュ同期",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "icons",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "icon_limit",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#sync_preset_cache"
+    },
+    {
+      "name": "search_preset_cache",
+      "group": "プリセットカタログ・比較画角",
+      "stage": "05/06/07/10",
+      "purpose": "キャッシュ検索結果",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": false,
+          "default_text": "``"
+        },
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "kind",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "annotated_only",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "include_locked",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "status",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "include_removed",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "limit",
+          "type": "integer",
+          "required": false,
+          "default_text": "50"
+        },
+        {
+          "name": "owned",
+          "type": "boolean | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#search_preset_cache"
+    },
+    {
+      "name": "annotate_preset_cache",
+      "group": "プリセットカタログ・比較画角",
+      "stage": "05/06/07/10",
+      "purpose": "ラベル・タグ・色情報の登録",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "author",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "label",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "description",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "tags",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "colors",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "replace",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#annotate_preset_cache"
+    },
+    {
+      "name": "build_preset_thumbnails",
+      "group": "プリセットカタログ・比較画角",
+      "stage": "05/06/07/10",
+      "purpose": "比較用サムネイル生成",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "disposable_model",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "refresh",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "limit",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#build_preset_thumbnails"
+    },
+    {
+      "name": "preset_thumbnail",
+      "group": "プリセットカタログ・比較画角",
+      "stage": "05/06/07/10",
+      "purpose": "保存済みサムネイル取得",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preset_thumbnail"
+    },
+    {
+      "name": "get_preset_framing",
+      "group": "プリセットカタログ・比較画角",
+      "stage": "05/06/07/10",
+      "purpose": "部位ごとの画角設定",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#get_preset_framing"
+    },
+    {
+      "name": "set_preset_framing",
+      "group": "プリセットカタログ・比較画角",
+      "stage": "05/06/07/10",
+      "purpose": "画角設定の保存",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "top",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "bottom",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "distance",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "yaw",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "fit",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "half",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "clear_half",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_preset_framing"
+    },
+    {
+      "name": "reset_preset_framing",
+      "group": "プリセットカタログ・比較画角",
+      "stage": "05/06/07/10",
+      "purpose": "画角設定の初期化",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#reset_preset_framing"
+    },
+    {
+      "name": "list_hair_nodes",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "髪ノードID一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "default_text": "`HairFront`"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_hair_nodes"
+    },
+    {
+      "name": "list_hair_bone_groups",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "髪ボーングループ一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "default_text": "`HairFront`"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_hair_bone_groups"
+    },
+    {
+      "name": "generate_hair_bones",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "髪の揺れ用ボーン生成",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "default_text": "`HairFront`"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#generate_hair_bones"
+    },
+    {
+      "name": "edit_hair_structure",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "髪グループ構造編集",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "node_id",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#edit_hair_structure"
+    },
+    {
+      "name": "draw_hair_strand",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "毛束の点列から作成",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "points",
+          "type": "list[list[number]]",
+          "required": true
+        },
+        {
+          "name": "normals",
+          "type": "list[list[number]] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "width",
+          "type": "number",
+          "required": false,
+          "default_text": "0.06"
+        },
+        {
+          "name": "thickness",
+          "type": "number",
+          "required": false,
+          "default_text": "0.03"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false,
+          "default_text": "`Strand`"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#draw_hair_strand"
+    },
+    {
+      "name": "list_hair_strand_points",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "毛束制御点一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "node_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_hair_strand_points"
+    },
+    {
+      "name": "move_hair_strand_point",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "毛束制御点編集",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "node_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "index",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "name": "point",
+          "type": "list[number]",
+          "required": true
+        },
+        {
+          "name": "normal",
+          "type": "list[number]",
+          "required": false
+        },
+        {
+          "name": "uv",
+          "type": "list[number]",
+          "required": false
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#move_hair_strand_point"
+    },
+    {
+      "name": "duplicate_hair_strand",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "毛束複製",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "node_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#duplicate_hair_strand"
+    },
+    {
+      "name": "list_hair_color_elements",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "毛束色要素一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "node_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_hair_color_elements"
+    },
+    {
+      "name": "set_hair_color",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "色要素設定・描画反映制約あり",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "node_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "changes",
+          "type": "list[HairColorChange]",
+          "required": true
+        },
+        {
+          "name": "address",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_hair_color"
+    },
+    {
+      "name": "list_hair_materials",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "共有髪材質一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": false,
+          "default_text": "`HairFront`"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_hair_materials"
+    },
+    {
+      "name": "set_hair_material",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "毛束の共有材質変更",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "node_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "shared_material_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_hair_material"
+    },
+    {
+      "name": "list_hair_groups",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "髪グループ一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_hair_groups"
+    },
+    {
+      "name": "set_procedural_hair",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "生成髪の長さ・本数調整",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "length",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "hair_count",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_procedural_hair"
+    },
+    {
+      "name": "scale_brush_hair",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "ブラシ毛束拡縮",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "factor",
+          "type": "number",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#scale_brush_hair"
+    },
+    {
+      "name": "clone_brush_hair",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "ブラシ毛束複製",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "offset",
+          "type": "list[number]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#clone_brush_hair"
+    },
+    {
+      "name": "inspect_hair_materials",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "髪材質の詳細",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#inspect_hair_materials"
+    },
+    {
+      "name": "set_hair_material_color",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "髪材質の色設定",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "material_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "key",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "color",
+          "type": "list[number]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_hair_material_color"
+    },
+    {
+      "name": "begin_hair_edit",
+      "group": "髪型・毛束・髪ボーン",
+      "stage": "06/12",
+      "purpose": "髪材質の編集開始",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "material_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#begin_hair_edit"
+    },
+    {
+      "name": "list_accessory_templates",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "アクセサリーテンプレート一覧",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_accessory_templates"
+    },
+    {
+      "name": "list_accessories",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "装着アクセサリー一覧",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_accessories"
+    },
+    {
+      "name": "edit_accessories",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "アクセサリー編集結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "template_id",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "instance_id",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#edit_accessories"
+    },
+    {
+      "name": "list_expressions",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "表情ID一覧",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_expressions"
+    },
+    {
+      "name": "set_preview_mode",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "プレビュー状態切替",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_preview_mode"
+    },
+    {
+      "name": "set_photo_camera",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "撮影カメラ設定",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "position",
+          "type": "list[number]",
+          "required": true
+        },
+        {
+          "name": "target",
+          "type": "list[number]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_photo_camera"
+    },
+    {
+      "name": "preview_expression",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "表情プレビュー",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expression",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preview_expression"
+    },
+    {
+      "name": "face_preview",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "顔の表情・フィルター確認",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "name",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "weight",
+          "type": "number",
+          "required": false,
+          "default_text": "100"
+        },
+        {
+          "name": "filter",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "reset",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "restore",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#face_preview"
+    },
+    {
+      "name": "editor_camera",
+      "group": "アクセサリー・表情・カメラ",
+      "stage": "07/10/12",
+      "purpose": "編集カメラ状態・操作結果",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "action",
+          "type": "string",
+          "required": false,
+          "default_text": "`get`"
+        },
+        {
+          "name": "angles",
+          "type": "list[number] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "delta",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "pan",
+          "type": "list[number] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "mode",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "position",
+          "type": "list[number] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "center",
+          "type": "list[number] | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#editor_camera"
+    },
+    {
+      "name": "screenshot",
+      "group": "撮影・レビュー",
+      "stage": "10/12",
+      "purpose": "指定視点の画像",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "view",
+          "type": "string",
+          "required": false,
+          "default_text": "`front`"
+        },
+        {
+          "name": "size",
+          "type": "integer",
+          "required": false,
+          "default_text": "512"
+        },
+        {
+          "name": "quality",
+          "type": "string",
+          "required": false,
+          "default_text": "`balanced`"
+        },
+        {
+          "name": "width",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "height",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "msaa",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "ssaa",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "clean",
+          "type": "boolean",
+          "required": false,
+          "default_text": "true"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#screenshot"
+    },
+    {
+      "name": "screenshot_metadata",
+      "group": "撮影・レビュー",
+      "stage": "10/12",
+      "purpose": "画像・有効画角・画質情報",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "view",
+          "type": "string",
+          "required": false,
+          "default_text": "`front`"
+        },
+        {
+          "name": "size",
+          "type": "integer",
+          "required": false,
+          "default_text": "512"
+        },
+        {
+          "name": "quality",
+          "type": "string",
+          "required": false,
+          "default_text": "`balanced`"
+        },
+        {
+          "name": "width",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "height",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "msaa",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "ssaa",
+          "type": "integer | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "clean",
+          "type": "boolean",
+          "required": false,
+          "default_text": "true"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#screenshot_metadata"
+    },
+    {
+      "name": "capture_review",
+      "group": "撮影・レビュー",
+      "stage": "10/12",
+      "purpose": "複数視点画像とレビュー記録",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "default_text": "``"
+        },
+        {
+          "name": "views",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "size",
+          "type": "integer",
+          "required": false,
+          "default_text": "1024"
+        },
+        {
+          "name": "baseline_id",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "quality",
+          "type": "string",
+          "required": false,
+          "default_text": "`balanced`"
+        },
+        {
+          "name": "include_images",
+          "type": "boolean",
+          "required": false,
+          "default_text": "true"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "アプリ制御専用",
+      "currently_agent_exposed": true,
+      "currently_batch_referenced": true,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#capture_review"
+    },
+    {
+      "name": "capture_body_reference",
+      "group": "撮影・レビュー",
+      "stage": "10/12",
+      "purpose": "身体参照データ",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "required": false,
+          "default_text": "``"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#capture_body_reference"
+    },
+    {
+      "name": "inspect_texture_renderers",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "描画材質情報",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#inspect_texture_renderers"
+    },
+    {
+      "name": "list_texture_regions",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "テクスチャ領域ID一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_texture_regions"
+    },
+    {
+      "name": "list_texture_layers",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "レイヤーID・状態一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_texture_layers"
+    },
+    {
+      "name": "list_clothing_templates",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "衣装テンプレート一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "category",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_clothing_templates"
+    },
+    {
+      "name": "add_clothing_template",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "衣装テンプレート追加",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "template_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#add_clothing_template"
+    },
+    {
+      "name": "open_texture_editor",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "テクスチャ編集画面開始",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "bake_colors",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#open_texture_editor"
+    },
+    {
+      "name": "inspect_texture_canvas",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "キャンバス状態・ID",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "compact",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#inspect_texture_canvas"
+    },
+    {
+      "name": "close_texture_editor",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "テクスチャ編集終了",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#close_texture_editor"
+    },
+    {
+      "name": "export_texture_layer",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "レイヤー画像出力",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_texture_layer"
+    },
+    {
+      "name": "export_texture_guide",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "UVガイド画像出力",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_texture_guide"
+    },
+    {
+      "name": "export_texture_surface",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "キャンバス表面画像出力",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_texture_surface"
+    },
+    {
+      "name": "import_texture_layer",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "PNGレイヤー追加",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "image_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        },
+        {
+          "name": "expected_png_sha256",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#import_texture_layer"
+    },
+    {
+      "name": "set_texture_layer_state",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "表示・透明度変更",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_state_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "visible",
+          "type": "boolean | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "opacity",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_texture_layer_state"
+    },
+    {
+      "name": "rename_texture_layer",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "レイヤー名変更",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_state_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#rename_texture_layer"
+    },
+    {
+      "name": "delete_texture_layer",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "レイヤー削除",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_state_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_stack_sha256",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#delete_texture_layer"
+    },
+    {
+      "name": "reorder_texture_layers",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "レイヤー順序変更",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "image_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_stack_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_ids",
+          "type": "list[string]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#reorder_texture_layers"
+    },
+    {
+      "name": "set_texture_layer_blend",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "合成モード変更",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_state_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "composition_mode",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_texture_layer_blend"
+    },
+    {
+      "name": "export_renderer_texture",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "描画材質画像出力",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mesh_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "material_slot",
+          "type": "integer",
+          "required": false,
+          "default_text": "0"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_renderer_texture"
+    },
+    {
+      "name": "pick_texture_uv",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "指定レイのUV情報",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mesh_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "ray_origin",
+          "type": "list[number]",
+          "required": true
+        },
+        {
+          "name": "ray_direction",
+          "type": "list[number]",
+          "required": true
+        },
+        {
+          "name": "max_distance",
+          "type": "number",
+          "required": false,
+          "default_text": "5"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#pick_texture_uv"
+    },
+    {
+      "name": "export_nail_uv_map",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "爪UVマップ出力",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_nail_uv_map"
+    },
+    {
+      "name": "capture_texture_detail",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "局所画像取得",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "target",
+          "type": "list[number]",
+          "required": true
+        },
+        {
+          "name": "direction",
+          "type": "list[number]",
+          "required": true
+        },
+        {
+          "name": "radius_m",
+          "type": "number",
+          "required": false,
+          "default_text": "0.05"
+        },
+        {
+          "name": "size",
+          "type": "integer",
+          "required": false,
+          "default_text": "768"
+        },
+        {
+          "name": "eye_closure",
+          "type": "number | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#capture_texture_detail"
+    },
+    {
+      "name": "export_makeup_region_mask",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "メイク領域マスク",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "alpha_threshold",
+          "type": "integer",
+          "required": false,
+          "default_text": "1"
+        },
+        {
+          "name": "padding_px",
+          "type": "integer",
+          "required": false,
+          "default_text": "0"
+        },
+        {
+          "name": "area",
+          "type": "string",
+          "required": false,
+          "default_text": "`region`"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_makeup_region_mask"
+    },
+    {
+      "name": "preview_makeup_marks",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "メイク描画プレビュー",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "marks",
+          "type": "list[CanvasMark]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preview_makeup_marks"
+    },
+    {
+      "name": "paint_makeup_marks",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "メイクレイヤー生成",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "marks",
+          "type": "list[CanvasMark]",
+          "required": true
+        },
+        {
+          "name": "layer_name",
+          "type": "string",
+          "required": false,
+          "default_text": "`MCP local makeup`"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#paint_makeup_marks"
+    },
+    {
+      "name": "recolor_texture_layer",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "既存レイヤー色変更",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "image_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "color",
+          "type": "list[number]",
+          "required": true
+        },
+        {
+          "name": "expected_layer_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "default_text": "`multiply`"
+        },
+        {
+          "name": "strength",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        },
+        {
+          "name": "expected_state_sha256",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#recolor_texture_layer"
+    },
+    {
+      "name": "replace_texture_layer",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "レイヤーPNG差し替え",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "image_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "layer_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_png_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_layer_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_state_sha256",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#replace_texture_layer"
+    },
+    {
+      "name": "colorize",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "部位・材質・レイヤー着色",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "target",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "color",
+          "type": "list[number]",
+          "required": true
+        },
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "material_ids",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "layer_ids",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "required": false,
+          "default_text": "`multiply`"
+        },
+        {
+          "name": "strength",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#colorize"
+    },
+    {
+      "name": "begin_clothing_edit",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "衣装編集開始",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "group_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#begin_clothing_edit"
+    },
+    {
+      "name": "export_body_paint_mask",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "身体描画マスク",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_body_paint_mask"
+    },
+    {
+      "name": "preview_body_marks",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "身体模様プレビュー",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "marks",
+          "type": "list[CanvasMark]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preview_body_marks"
+    },
+    {
+      "name": "paint_body_marks",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "身体模様描画",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "marks",
+          "type": "list[CanvasMark]",
+          "required": true
+        },
+        {
+          "name": "layer_name",
+          "type": "string",
+          "required": false,
+          "default_text": "`MCP body paint`"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#paint_body_marks"
+    },
+    {
+      "name": "preview_body_decal",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "デカールプレビュー",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "png_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "center",
+          "type": "list[any]",
+          "required": false,
+          "default_text": "[0.5, 0.5]"
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": false,
+          "default_text": "0.25"
+        },
+        {
+          "name": "rotation_deg",
+          "type": "number",
+          "required": false,
+          "default_text": "0"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preview_body_decal"
+    },
+    {
+      "name": "paint_body_decal",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "デカール描画",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "png_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "center",
+          "type": "list[any]",
+          "required": false,
+          "default_text": "[0.5, 0.5]"
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "scale",
+          "type": "number",
+          "required": false,
+          "default_text": "0.25"
+        },
+        {
+          "name": "rotation_deg",
+          "type": "number",
+          "required": false,
+          "default_text": "0"
+        },
+        {
+          "name": "layer_name",
+          "type": "string",
+          "required": false,
+          "default_text": "`MCP body decal`"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#paint_body_decal"
+    },
+    {
+      "name": "preview_freckles",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "そばかすプレビュー",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "color",
+          "type": "list[any]",
+          "required": true
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "seed",
+          "type": "integer",
+          "required": false,
+          "default_text": "1"
+        },
+        {
+          "name": "count",
+          "type": "integer",
+          "required": false,
+          "default_text": "16"
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "required": false,
+          "default_text": "0.008"
+        },
+        {
+          "name": "min_spacing",
+          "type": "number",
+          "required": false,
+          "default_text": "0.02"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preview_freckles"
+    },
+    {
+      "name": "paint_freckles",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "そばかす描画",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "color",
+          "type": "list[any]",
+          "required": true
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "seed",
+          "type": "integer",
+          "required": false,
+          "default_text": "1"
+        },
+        {
+          "name": "count",
+          "type": "integer",
+          "required": false,
+          "default_text": "16"
+        },
+        {
+          "name": "radius",
+          "type": "number",
+          "required": false,
+          "default_text": "0.008"
+        },
+        {
+          "name": "min_spacing",
+          "type": "number",
+          "required": false,
+          "default_text": "0.02"
+        },
+        {
+          "name": "layer_name",
+          "type": "string",
+          "required": false,
+          "default_text": "`MCP freckles`"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#paint_freckles"
+    },
+    {
+      "name": "preview_moles",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "ほくろプレビュー",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "moles",
+          "type": "list[Mole]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preview_moles"
+    },
+    {
+      "name": "paint_moles",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "ほくろ描画",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mask_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_mask_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "moles",
+          "type": "list[Mole]",
+          "required": true
+        },
+        {
+          "name": "layer_name",
+          "type": "string",
+          "required": false,
+          "default_text": "`MCP moles`"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#paint_moles"
+    },
+    {
+      "name": "inspect_toenail_targets",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "足爪対象一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#inspect_toenail_targets"
+    },
+    {
+      "name": "preview_toenail_color",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "足爪着色プレビュー",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "map_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_map_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "nails",
+          "type": "list[ToenailColor]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#preview_toenail_color"
+    },
+    {
+      "name": "paint_toenail_color",
+      "group": "UV・テクスチャ・メイク",
+      "stage": "07/08",
+      "purpose": "足爪着色",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "region_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "map_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_map_sha256",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "nails",
+          "type": "list[ToenailColor]",
+          "required": true
+        },
+        {
+          "name": "layer_name",
+          "type": "string",
+          "required": false,
+          "default_text": "`MCP toenail color`"
+        },
+        {
+          "name": "opacity",
+          "type": "number",
+          "required": false,
+          "default_text": "1"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "直前の実ファイル/状態ハッシュ",
+        "公開一覧から取得した対象ID"
+      ],
+      "policy": "実装候補",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#paint_toenail_color"
+    },
+    {
+      "name": "get_wear_status",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "着せ替え状態・専用ID",
+      "annotations": "read-only",
+      "parameters": [],
+      "preconditions": [
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#get_wear_status"
+    },
+    {
+      "name": "open_wear_project",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "XRoid読込",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "discard_unsaved",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#open_wear_project"
+    },
+    {
+      "name": "open_current_in_wear",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "現在のモデルを着せ替えへ",
+      "annotations": "destructive",
+      "parameters": [
+        {
+          "name": "expected_model",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "switch_to_wear",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        }
+      ],
+      "preconditions": [
+        "最新モデルtoken",
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#open_current_in_wear"
+    },
+    {
+      "name": "import_xwear",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "XWear衣装読込",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#import_xwear"
+    },
+    {
+      "name": "get_wear_snapshot",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "着せ替え状態一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#get_wear_snapshot"
+    },
+    {
+      "name": "set_wear_fit",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "衣装フィット調整",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "fit_y",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "fit_z",
+          "type": "number",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "公開一覧から取得した対象ID",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_wear_fit"
+    },
+    {
+      "name": "inspect_wear_body_occlusion",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "身体隠蔽状態とトークン",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#inspect_wear_body_occlusion"
+    },
+    {
+      "name": "set_wear_body_occlusion",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "身体隠蔽頂点設定",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_occlusion_token",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "hidden_vertices",
+          "type": "list[integer]",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_wear_body_occlusion"
+    },
+    {
+      "name": "inspect_wear_native_shoes",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "元の靴の表示状態",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#inspect_wear_native_shoes"
+    },
+    {
+      "name": "set_wear_native_shoes_visible",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "元の靴の表示変更",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_visibility_token",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "visible",
+          "type": "boolean",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_wear_native_shoes_visible"
+    },
+    {
+      "name": "inspect_wear_fit_context",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "衣装フィット参照情報",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mesh_names",
+          "type": "list[string]",
+          "required": true
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": false,
+          "default_text": "`feet`"
+        },
+        {
+          "name": "preview",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "sample_limit",
+          "type": "integer",
+          "required": false,
+          "default_text": "256"
+        },
+        {
+          "name": "target_mesh_name",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "公開一覧から取得した対象ID",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#inspect_wear_fit_context"
+    },
+    {
+      "name": "capture_wear_reference",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "着せ替え参照データ",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "item_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "mesh_names",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "preview",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "include_base_meshes",
+          "type": "boolean",
+          "required": false,
+          "default_text": "false"
+        },
+        {
+          "name": "base_mesh_names",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "公開一覧から取得した対象ID",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#capture_wear_reference"
+    },
+    {
+      "name": "capture_wear_review",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "着せ替えの視点別画像",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "views",
+          "type": "list[string] | null",
+          "required": false,
+          "default_text": "null"
+        },
+        {
+          "name": "size",
+          "type": "integer",
+          "required": false,
+          "default_text": "768"
+        },
+        {
+          "name": "quality",
+          "type": "string",
+          "required": false,
+          "default_text": "`balanced`"
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#capture_wear_review"
+    },
+    {
+      "name": "capture_wear_motion",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "動作中の画像列",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "samples",
+          "type": "integer",
+          "required": false,
+          "default_text": "8"
+        },
+        {
+          "name": "interval_seconds",
+          "type": "number",
+          "required": false,
+          "default_text": "0.25"
+        },
+        {
+          "name": "view",
+          "type": "string",
+          "required": false,
+          "default_text": "`front`"
+        },
+        {
+          "name": "size",
+          "type": "integer",
+          "required": false,
+          "default_text": "768"
+        },
+        {
+          "name": "quality",
+          "type": "string",
+          "required": false,
+          "default_text": "`balanced`"
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#capture_wear_motion"
+    },
+    {
+      "name": "list_wear_preview_clips",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "動作クリップ一覧",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#list_wear_preview_clips"
+    },
+    {
+      "name": "select_wear_preview_clip",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "動作クリップ選択",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "clip_id",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#select_wear_preview_clip"
+    },
+    {
+      "name": "hold_wear_preview_pose",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "指定時刻の姿勢固定",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "clip_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#hold_wear_preview_pose"
+    },
+    {
+      "name": "sample_wear_preview_rig",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "姿勢時のリグ情報",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#sample_wear_preview_rig"
+    },
+    {
+      "name": "pose_wear_preview_legs",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "確認用脚姿勢変更",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "clip_id",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "seconds",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "upper_leg_inward_degrees",
+          "type": "number",
+          "required": false,
+          "default_text": "3"
+        },
+        {
+          "name": "foot_inward_degrees",
+          "type": "number",
+          "required": false,
+          "default_text": "8"
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#pose_wear_preview_legs"
+    },
+    {
+      "name": "set_wear_animation",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "再生状態切替",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "playing",
+          "type": "boolean",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#set_wear_animation"
+    },
+    {
+      "name": "save_wear_project",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "XRoidファイル保存",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#save_wear_project"
+    },
+    {
+      "name": "export_wear_vrm",
+      "group": "外部衣装着せ替え・XRoid",
+      "stage": "07/09/12",
+      "purpose": "着せ替えVRM出力",
+      "annotations": "edit",
+      "parameters": [
+        {
+          "name": "filename",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "expected_wear",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "author",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "required": false,
+          "default_text": "`1.0`"
+        }
+      ],
+      "preconditions": [
+        "最新wear token",
+        "着せ替え専用モード"
+      ],
+      "policy": "別出力経路・保留",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#export_wear_vrm"
+    },
+    {
+      "name": "inspect_native_api",
+      "group": "内部API調査",
+      "stage": "03",
+      "purpose": "内部API型・メンバー調査",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "class_name",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "assembly",
+          "type": "string",
+          "required": false,
+          "default_text": "`VRoid.Studio`"
+        },
+        {
+          "name": "filter",
+          "type": "string | null",
+          "required": false,
+          "default_text": "null"
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#inspect_native_api"
+    },
+    {
+      "name": "search_native_classes",
+      "group": "内部API調査",
+      "stage": "03",
+      "purpose": "内部クラス検索結果",
+      "annotations": "read-only",
+      "parameters": [
+        {
+          "name": "assembly",
+          "type": "string",
+          "required": false,
+          "default_text": "`VRoid.Studio`"
+        },
+        {
+          "name": "substring",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "preconditions": [
+        "公開ツール個別条件を参照"
+      ],
+      "policy": "アプリ制御専用・AI直接不可",
+      "currently_agent_exposed": false,
+      "currently_batch_referenced": false,
+      "reference": "https://github.com/froz3ncore/VRoid-Character-MCP/blob/a7fe1d0945b4691727cfabd7c0915dbaac64025f/tools/TOOLS.md#search_native_classes"
+    }
+  ]
+}
