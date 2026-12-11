@@ -5,7 +5,7 @@
 *{box-sizing:border-box}body{background:#11151b;color:#edf1f5;font:16px system-ui;margin:0}main{max-width:1050px;margin:auto;padding:32px}h1{margin:0}small{color:#aab3bd}section{background:#1c232d;border:1px solid #343e49;border-radius:10px;padding:20px;margin-top:20px}button{background:#d7e8f8;color:#152433;border:0;border-radius:6px;padding:12px 22px;font-weight:bold;cursor:pointer}button:disabled{opacity:.5}canvas{max-width:100%;max-height:65vh;object-fit:contain}#drop{border:2px dashed #60748b;padding:25px;text-align:center;border-radius:8px}pre{white-space:pre-wrap;word-break:break-word}label{display:block;margin:12px 0}
 </style><main><h1>VLOID</h1><small>0.1.0 / 画像解析開発版 — VROID・VRM生成未実装</small>
 <section><div id="drop">画像をドラッグ＆ドロップ、または選択<label><input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label></div>
-<p><label>画像の種類 <select id="mode"><option value="photo">人物写真（MediaPipe）</option><option value="anime">イラスト（Anime Face Detector）</option></select></label><button id="run" disabled>顔・身体を解析</button> <span id="status" role="status">画像を選択してください</span></p>
+<p><label>画像の種類 <select id="mode"><option value="photo">人物写真（MediaPipe）</option><option value="anime">イラスト（Anime Face Detector）</option></select></label><button id="run" disabled>顔・身体を解析</button> <button id="split" disabled>イラストのパーツ分解（PSD）</button> <span id="status" role="status">画像を選択してください</span></p>
 <canvas id="canvas"></canvas><pre id="report"></pre></section>
 <section><small>イラスト解析には初回 setup-anime.cmd が必要です。検出精度は未検証。外部への画像送信は行いません。結果は output/ に保存されます。</small></section>
 </main><script>
@@ -13,13 +13,13 @@ const $=id=>document.getElementById(id), canvas=$('canvas'), ctx=canvas.getConte
 let selected=null, preview=null;
 async function select(file){
   if(!file)return;
-  selected=null; $('run').disabled=true; $('report').textContent='';
+  selected=null; $('run').disabled=true; $('split').disabled=true; $('report').textContent='';
   if(file.size>20*1024*1024){$('status').textContent='20 MiBを超えています';return}
   try{const bitmap=await createImageBitmap(file); if(preview)preview.close();preview=bitmap;
     const scale=Math.min(1,2048/Math.max(bitmap.width,bitmap.height));
     canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
     ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    selected=file;$('run').disabled=false;$('status').textContent='解析可能';
+    selected=file;$('run').disabled=false;$('split').disabled=false;$('status').textContent='解析可能';
   }catch(e){$('status').textContent='画像を開けません: '+e.message}
 }
 $('file').onchange=e=>select(e.target.files[0]);
@@ -27,7 +27,7 @@ $('drop').ondragover=e=>e.preventDefault();
 $('drop').ondrop=e=>{e.preventDefault();if(!$('file').disabled)select(e.dataTransfer.files[0])};
 $('run').onclick=async()=>{
   if(!selected)return;
-  $('run').disabled=true;$('file').disabled=true;$('status').textContent='解析中';
+  $('run').disabled=true;$('split').disabled=true;$('file').disabled=true;$('status').textContent='解析中';
   try{
     const res=await fetch('/analyze',{method:'POST',headers:{'X-Vloid-Token':'__TOKEN__','X-Vloid-Mode':$('mode').value,'Content-Type':'application/octet-stream'},body:selected});
     const data=await res.json();if(!res.ok)throw Error(data.error);
@@ -38,6 +38,18 @@ $('run').onclick=async()=>{
     $('status').textContent=data.status==='no_detection'?'検出できませんでした':'解析終了（3D生成なし）';
     $('report').textContent='顔: '+data.face.length+' 点 ('+data.face_engine+') / 身体: '+data.pose.length+' 点\n保存: '+data.report_file+'\n'+data.warnings.join('\n');
   }catch(e){$('status').textContent='エラー: '+e.message}
-  finally{$('run').disabled=false;$('file').disabled=false}
+  finally{$('run').disabled=false;$('split').disabled=false;$('file').disabled=false}
+};
+$('split').onclick=async()=>{
+  if(!selected)return;
+  $('run').disabled=true;$('split').disabled=true;$('file').disabled=true;
+  $('status').textContent='See-throughで分解中';
+  try{
+    const res=await fetch('/decompose',{method:'POST',headers:{'X-Vloid-Token':'__TOKEN__','Content-Type':'application/octet-stream'},body:selected});
+    const data=await res.json();if(!res.ok)throw Error(data.error);
+    $('status').textContent='PSD出力完了（3D生成なし）';
+    $('report').textContent=data.files.join('\n');
+  }catch(e){$('status').textContent='エラー: '+e.message}
+  finally{$('run').disabled=false;$('split').disabled=false;$('file').disabled=false}
 };
 </script></html>
