@@ -5,7 +5,7 @@
 |---|---|---|
 |MediaPipe|写真・人体のランドマーク|既存実装、CIモデルロード成功|
 |[Anime Face Detector](https://github.com/hysts/anime-face-detector)|v0.1.0の公開パッケージを直接呼ぶ|アダプター実装、推論未検証|
-|[VRoid Character MCP](https://github.com/froz3ncore/VRoid-Character-MCP)|専用コピーのネイティブ編集・保存・VRM出力|主エンジン候補、導入未完|
+|[VRoid Character MCP](https://github.com/froz3ncore/VRoid-Character-MCP)|専用コピーのネイティブ編集・保存・VRM出力|導入・起動スクリプト実装、実機未検証|
 |[VRoid Studio MCP](https://github.com/brainrom/vroid-studio-mcp)|プリセット・パラメーター制御|主エンジンに一部移植済みと上流LICENSING.mdが記載|
 |[VRoid MCP Bridge](https://github.com/mcjo79/vroid-mcp)|VRM出力・髪・カメラ|主エンジンに一部移植済みと上流LICENSING.mdが記載|
 |[See-through](https://github.com/shitagaki-lab/see-through)|公式inference_psd.pyでパーツPSD生成|未導入。別環境、GPU検証必要|
