@@ -1,5 +1,5 @@
 import unittest
-from runtime_validation import verify_rig_evidence,native_physics_inventory,verify_collider_quality
+from runtime_validation import verify_rig_evidence,native_physics_inventory,verify_collider_quality,verify_mesh_quality
 
 class RigGateTests(unittest.TestCase):
     def report(self):
@@ -30,6 +30,17 @@ class RigGateTests(unittest.TestCase):
         r=verify_collider_quality({"collision_status":"coverage_incomplete","joints":[]})
         self.assertEqual(r["mesh_collision"],"unconfirmed")
         with self.assertRaises(RuntimeError):verify_collider_quality({})
+
+    def test_new_mesh_intersection_blocks_success(self):
+        r=verify_mesh_quality({"status":"new_intersections_observed","errors":[],"pairs":[{"a":1,"b":2,"new_intersection_samples":1}]})
+        self.assertFalse(r["passed"])
+        self.assertEqual(r["failed_pairs"][0]["a"],1)
+        self.assertEqual(r["full_mesh_collision_certification"],"unconfirmed")
+
+    def test_baseline_overlap_is_not_certified(self):
+        r=verify_mesh_quality({"status":"baseline_intersections_observed","errors":[],"pairs":[]})
+        self.assertEqual(r["full_mesh_collision_certification"],"unconfirmed")
+        with self.assertRaises(RuntimeError):verify_mesh_quality({"status":"failed","errors":["bad geometry"]})
 
     def test_native_ids_are_not_guessed_or_exempted(self):
         native={"before":{"hair_physics":{"HairFront":{"groups":["abc"],"parameters":{"hair_bones/abc/BoneCount":3}}},"accessories":{"x":{}}}}

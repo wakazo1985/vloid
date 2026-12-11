@@ -17,9 +17,9 @@ export function createMeshMonitor(scene,joints){
   return {index,name:m.name,spring_influenced:used.size>0||controlled(m),spring_bones:[...used].map(b=>b.name),vertex_count:m.geometry.attributes.position.count};
  });
  const pairs=[];
- for(let i=0;i<meshes.length;i++)for(let j=i+1;j<meshes.length;j++)if(inventory[i].spring_influenced||inventory[j].spring_influenced)pairs.push({a:i,b:j,samples:0,neutral:null,intersecting_samples:0,new_intersection_samples:0,first_new_intersection:null});
+ for(let i=0;i<meshes.length;i++)for(let j=i+1;j<meshes.length;j++)if(inventory[i].spring_influenced||inventory[j].spring_influenced)pairs.push({a:i,b:j,samples:0,neutral:null,intersecting_samples:0,new_intersection_samples:0,first_new_intersection:null,observations:[]});
  const errors=[],frames=[];
- function sample(driver,frame){
+ function sample(driver,frame,mode='dynamic'){
   const required=new Set(pairs.flatMap(p=>[p.a,p.b]));
   const geometries=new Map();
   try{
@@ -33,17 +33,26 @@ export function createMeshMonitor(scene,joints){
     const a=geometries.get(p.a),b=geometries.get(p.b);
     const hit=a.boundsTree.intersectsGeometry(b,new Matrix4());
     if(driver==='neutral')p.neutral=hit;
-    p.samples++;if(hit)p.intersecting_samples++;
-    if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}
+    p.observations.push({driver,frame,mode,hit});
+    if(mode!=='control'){p.samples++;if(hit)p.intersecting_samples++;
+    if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}}
    }
-   frames.push({driver,frame});
+   frames.push({driver,frame,mode});
   }catch(error){errors.push({driver,frame,error:String(error)});}
   finally{for(const g of geometries.values())g.dispose();}
  }
  function report(){
+  for(const p of pairs){
+   const controls=new Map(p.observations.filter(o=>o.mode==='control').map(o=>[o.driver+':'+o.frame,o.hit]));
+   p.dynamic_only=[];p.also_in_control=[];p.control_missing=[];
+   for(const o of p.observations.filter(o=>o.mode==='dynamic'&&o.driver!=='neutral'&&o.hit&&p.neutral===false)){
+    const key=o.driver+':'+o.frame, entry={driver:o.driver,frame:o.frame};
+    if(!controls.has(key))p.control_missing.push(entry);else if(controls.get(key))p.also_in_control.push(entry);else p.dynamic_only.push(entry);
+   }
+  }
   return {engine:'three-mesh-bvh@0.9.8',inventory,pairs,frames,errors,
    status:errors.length?'failed':!pairs.length?'no_cross_mesh_pairs':pairs.some(p=>p.new_intersection_samples)?'new_intersections_observed':pairs.some(p=>p.neutral)?'baseline_intersections_observed':'no_intersections_at_sampled_frames',
-   scope:'Sampled cross-mesh triangle surface intersection; neutral contacts may be intentional. Does not measure penetration depth, containment, same-mesh self-intersection or unsampled frames.'};
+   scope:'Sampled cross-mesh triangle surface intersection with same-pose reset-spring control; neutral contacts may be intentional. Control is a diagnostic comparison, not proof of cause. Does not measure penetration depth, containment, same-mesh self-intersection or unsampled frames.'};
  }
  return {sample,report};
 }

@@ -49,6 +49,16 @@ def verify_collider_quality(spring):
     return {"status":status,"failed_joints":failed,"mesh_collision":"unconfirmed",
             "passed":status not in ("penetration_observed","invalid") and not failed}
 
+def verify_mesh_quality(mesh):
+    status=mesh.get("status")
+    if status not in ("no_cross_mesh_pairs","new_intersections_observed","baseline_intersections_observed","no_intersections_at_sampled_frames") or mesh.get("errors")!=[]:
+        raise RuntimeError("Mesh intersection measurement failed or missing")
+    failed=[{"a":p["a"],"b":p["b"],"new_intersection_samples":p["new_intersection_samples"],
+             "dynamic_only":p.get("dynamic_only",[]),"also_in_control":p.get("also_in_control",[]),"control_missing":p.get("control_missing",[])}
+            for p in mesh.get("pairs",[]) if p.get("new_intersection_samples",0)>0]
+    return {"status":status,"failed_pairs":failed,"passed":status!="new_intersections_observed" and not failed,
+            "full_mesh_collision_certification":"unconfirmed"}
+
 def native_physics_inventory(native,spring):
     # Native IDs and exported glTF node IDs are distinct namespaces. No
     # inferred name matching or automatic static exemption is permitted.
@@ -102,11 +112,12 @@ def _verify_vrm_runtime(root,out,export_report,env):
     r["landmark_observation"]={"status":observed["status"],"report":landmark_report.name,"sha256":digest(landmark_report),"anatomical_review_required":True}
     from job_diagnostics import atomic_json
     r["collider_quality"]=verify_collider_quality(r["spring"])
-    mesh=r.get("mesh_intersections",{})
-    if mesh.get("status") not in ("no_cross_mesh_pairs","new_intersections_observed","baseline_intersections_observed","no_intersections_at_sampled_frames"):
+    try:
+        r["mesh_quality"]=verify_mesh_quality(r.get("mesh_intersections",{}))
+    finally:
         atomic_json(report,r)
-        raise RuntimeError("Mesh intersection measurement failed or missing")
-    atomic_json(report,r)
+    if not r["mesh_quality"]["passed"]:
+        raise RuntimeError("New mesh intersection detected; see stage12-vrm-runtime.json. Native geometry or physics review required.")
     if not r["collider_quality"]["passed"]:
         raise RuntimeError("Spring collider penetration detected; see stage12-vrm-runtime.json. Native settings require review and re-export.")
     if export_report["inspection"]["spring_bone"]["chains"]>0 and r.get("spring_motion_observed") is not True:

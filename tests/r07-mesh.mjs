@@ -15,3 +15,13 @@ test('actual BVH finds new surface intersection and distinguishes baseline conta
 test('no spring-controlled pairs are explicitly unmeasured',()=>{
  const scene=new Group();const m=createMeshMonitor(scene,[]);m.sample('neutral',0);assert.equal(m.report().status,'no_cross_mesh_pairs');
 });
+
+test('same-pose control distinguishes dynamic-only and shared intersections',()=>{
+ const scene=new Group(),bone=new Object3D();
+ const a=new Mesh(new BoxGeometry(1,1,1),new MeshBasicMaterial()),b=new Mesh(new BoxGeometry(1,1,1),new MeshBasicMaterial());
+ scene.add(bone,b);bone.add(a);const m=createMeshMonitor(scene,[{bone}]);
+ const move=(x,driver,frame,mode)=>{b.position.x=x;scene.updateMatrixWorld(true);m.sample(driver,frame,mode)};
+ move(2,'neutral',0,'dynamic');move(.75,'head',15,'dynamic');move(2,'head',15,'control');
+ move(.75,'head',45,'dynamic');move(.75,'head',45,'control');
+ const p=m.report().pairs[0];assert.equal(p.dynamic_only.length,1);assert.equal(p.also_in_control.length,1);assert.equal(p.control_missing.length,0);
+});

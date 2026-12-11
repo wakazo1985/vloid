@@ -3,6 +3,7 @@ import {Vector3,Quaternion} from 'three';
 const angle=(a,b)=>a.clone().normalize().angleTo(b.clone().normalize());
 const finite=a=>a.every(Number.isFinite);
 const EPS=.001;
+export const MESH_SAMPLE_FRAMES=[15,30,45,60,75,90,105,119,239];
 // Use the actual three-vrm collision distance API; do not duplicate its solver.
 export function measureJointColliders(j){
  const point=j.child?j.child.getWorldPosition(new Vector3()):j.bone.localToWorld(j.initialLocalChildPosition.clone());
@@ -68,7 +69,7 @@ export async function checkSprings(vrm,gltf,version,onSample=null){
     const w=frame<120?Math.sin(frame/120*Math.PI*4)*.35:0;
     const a=frame<60?axis:frame<120?y:v;
     node.quaternion.copy(b).multiply(new Quaternion().setFromAxisAngle(a,w));update(1/60);
-    if(onSample&&[30,60,90,119,239].includes(frame))onSample(name,frame);
+    if(onSample&&MESH_SAMPLE_FRAMES.includes(frame))onSample(name,frame,'dynamic');
     for(let i=0;i<joints.length;i++){
      const q=joints[i].bone.quaternion,point=tip(joints[i]),r=rows[i];
      const rot=angle(base[i],q),step=angle(last[i],q),dist=point.distanceTo(positions[i]);
@@ -88,7 +89,17 @@ export async function checkSprings(vrm,gltf,version,onSample=null){
      last[i].copy(q);
     }
    }
-   node.quaternion.copy(b);update(0);
+   if(onSample){
+    for(const frame of MESH_SAMPLE_FRAMES){
+     h.setNormalizedPose(original);update(0);
+     const w=frame<120?Math.sin(frame/120*Math.PI*4)*.35:0;
+     const a=frame<60?axis:frame<120?y:v;
+     node.quaternion.copy(b).multiply(new Quaternion().setFromAxisAngle(a,w));update(0);
+     manager?.reset();update(0);
+     onSample(name,frame,'control');
+    }
+   }
+   h.setNormalizedPose(original);update(0);manager?.reset();update(0);
   }
  }finally{h.setNormalizedPose(original);update(0);manager?.reset();update(0);}
  for(const r of rows){
