@@ -42,6 +42,20 @@ def main():
     try:
         with server() as (host,env):
             report.update(asyncio.run(run(host)))
+            # Exercise the production structured vision API on a real image.
+            import urllib.request
+            from face_body_fit import choose_variant,plan_via_ollama,validate_plan
+            photo=out/"portrait.jpg"
+            with urllib.request.urlopen("https://storage.googleapis.com/mediapipe-assets/portrait.jpg",timeout=60) as response:
+                photo.write_bytes(response.read())
+            report["template"]=choose_variant(host,MODEL,photo,{"mode":"photo"})
+            # Deliberately a test catalog, not native VRoid IDs or proof of appearance.
+            rows={"fixture/face/width":{"id":"fixture/face/width","name":"Face width",
+                "type":"float","value":0.0,"min":-1.0,"max":1.0,"editable":True}}
+            plan=plan_via_ollama(host,MODEL,"face",rows,photo,{"mode":"photo"})
+            report["structured_plan"]=plan
+            report["validated_changes"]=validate_plan(plan,rows,"face")
+            report["catalog_scope"]="synthetic test catalog; no native VRoid"
         report["status"]="passed"
     except Exception as exc:
         report["error"]=repr(exc)
