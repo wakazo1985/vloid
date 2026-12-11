@@ -103,13 +103,28 @@ def _verify_vrm_runtime(root,out,export_report,env):
         r["native_physics_inventory"]["correction_evidence"]={"status":trial.get("status"),"accepted_options":trial.get("result",{}).get("options",[]),
             "observed_control_changes":[{"option":x.get("option"),"exported_changes":x.get("exported_control_changes",[]),"retained":x.get("retained",False)} for x in trial.get("trials",[])],
             "scope":"Empirical export-setting response, not exclusive mesh ownership"}
+        r["native_physics_inventory"]["worn_mapping"]=trial.get("worn_mapping",[])
         mapping=trial.get("hair_mapping",{})
         r["native_physics_inventory"]["hair_mapping"]=mapping
         chains=r["spring"].get("chains",[])
         joint_targets={j["index"]:j for j in r.get("spring_targets",{}).get("joint_targets",[])}
         groups={(g.get("category"),g.get("group_id")):g for g in mapping.get("groups",[])}
+        item_map={(m.get("kind"),m.get("id")):m for m in trial.get("worn_mapping",[])}
+        final_export=r.get("export_inventory",{})
+        joint_by_key={x["key"]:x for x in final_export.get("joints",[])}
+        mesh_by_key={x["key"]:x for x in final_export.get("meshes",[])}
+        for item in trial.get("worn_targets",[]):
+            if item["kind"]=="clothing":r["native_physics_inventory"]["native_targets"].append({"kind":"clothing_item","id":item["id"],"native_type":item["native_type"],"status":"unclassified"})
         for target in r["native_physics_inventory"]["native_targets"]:
-            if target["kind"]!="hair":continue
+            kind=target["kind"]
+            if kind in ("clothing_item","accessory"):
+                item=item_map.get(("clothing" if kind=="clothing_item" else kind,target["id"]))
+                if item and item.get("restored_export_verified") and item.get("status") in ("observed_removed_target","static_export_evidence"):
+                    if all(k in joint_by_key for k in item["joint_keys"]) and item["mesh_keys"] and all(k in mesh_by_key for k in item["mesh_keys"]):
+                        target["status"]="observed_control_response" if item["joint_keys"] else "static_export_evidence"
+                        target["runtime_joints"]=[joint_by_key[k]["index"] for k in item["joint_keys"]]
+                        target["runtime_meshes"]=[mesh_by_key[k]["index"] for k in item["mesh_keys"]]
+            if kind!="hair":continue
             g=groups.get((target["category"],target["id"]))
             if not g or g.get("status")!="observed_control_response" or not g.get("restored_export_verified"):continue
             indices=[j["index"] for j in g["joints"]]

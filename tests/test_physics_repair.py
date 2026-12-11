@@ -127,6 +127,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                     b={"model_token":"token"}
                     if name=="get_status":return {**b,"mode":"copy","connected":True,"writes_blocked":False}
                     if name=="list_hair_groups":return {**b,"groups":copy.deepcopy(state["hair"])}
+                    if name=="list_groups":return {**b,"membership_complete":True,"groups":[]}
                     if name=="list_parameters":
                         domain=args["domain"]
                         self.assertIn(domain,("general","hair_bones"))
@@ -202,3 +203,19 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         a["mesh_intersections"]["self_intersections"]=[{"index":0,"samples":28,"new_intersection_samples":0,"neutral":False}]
         b["mesh_intersections"]["self_intersections"]=[{"index":0,"samples":28,"new_intersection_samples":1,"neutral":False}]
         self.assertFalse(improves(a,b))
+
+    async def test_worn_target_response_and_checkpoint_restore(self):
+        from physics_repair import probe_worn_targets
+        import copy
+        base={"export_inventory":{"joints":[{"key":"hair","index":0},{"key":"coat","index":1}],"meshes":[{"key":"hairmesh","index":0,"joint_keys":["hair"]},{"key":"coatmesh","index":1,"joint_keys":["coat"]},{"key":"rigid","index":2,"joint_keys":[]}]}}
+        state=copy.deepcopy(base);records=[]
+        async def remove(target):
+            key=target["id"];state["export_inventory"]["meshes"]=[x for x in state["export_inventory"]["meshes"] if x["key"]!=key]
+            if key=="coatmesh":state["export_inventory"]["joints"]=[x for x in state["export_inventory"]["joints"] if x["key"]!="coat"]
+        async def measure(i):return copy.deepcopy(state)
+        async def reopen():state.clear();state.update(copy.deepcopy(base))
+        rows=await probe_worn_targets([{"kind":"clothing","id":"coatmesh","removable":True},{"kind":"accessory","id":"rigid","removable":True}],base,remove,measure,reopen,records.append)
+        self.assertEqual(rows[0]["status"],"observed_removed_target")
+        self.assertEqual(rows[1]["status"],"static_export_evidence")
+        self.assertTrue(all(r["restored_export_verified"] for r in rows))
+        self.assertEqual(state,base)

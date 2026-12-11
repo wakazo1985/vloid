@@ -53,11 +53,34 @@ try {
   if(missing.length||!skinned||!materials)throw Error('Required imported bones or meshes missing: '+missing.join(','));
   const {checkExpressions}=await import('/expression-check.mjs');
   const version=gltf.parser.json.extensions?.VRMC_vrm?1:0;
+  const exportPath=o=>{const path=[];for(let n=o;n&&n!==vrm.scene;n=n.parent)path.push(n.name);return JSON.stringify(path.reverse());};
+  const jointObjects=[...(vrm.springBoneManager?.joints||[])];
+  const jointIdentities=jointObjects.map((j,index)=>({index,key:JSON.stringify([exportPath(j.bone),j.child?exportPath(j.child):null]),name:j.bone.name,child:j.child?.name??null}));
+  async function exportInventory(){
+   const rows=[];const objects=[];vrm.scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)objects.push(o);});
+   const jointByBone=new Map();
+   for(const [index,j] of jointObjects.entries()){const ids=jointByBone.get(j.bone)||[];ids.push(jointIdentities[index].key);jointByBone.set(j.bone,ids);}
+   for(const [index,o] of objects.entries()){
+    const g=o.geometry,p=g.attributes.position,w=g.attributes.skinWeight,ix=g.attributes.skinIndex;
+    const bytes=new Float32Array(p.count*(w&&ix?11:3));
+    let n=0;for(let i=0;i<p.count;i++){
+     bytes[n++]=p.getX(i);bytes[n++]=p.getY(i);bytes[n++]=p.getZ(i);
+     if(w&&ix)for(const k of ['getX','getY','getZ','getW']){bytes[n++]=w[k](i);bytes[n++]=ix[k](i);}
+    }
+    const hex=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
+    const used=new Set(),influence=b=>{for(let q=b;q;q=q.parent)for(const key of jointByBone.get(q)||[])used.add(key);};
+    influence(o);const weighted=new Set();
+    if(w&&ix&&o.skeleton)for(let i=0;i<w.count;i++)for(const k of ['getX','getY','getZ','getW'])if(w[k](i)>1e-6)weighted.add(ix[k](i));
+    for(const i of weighted)influence(o.skeleton.bones[i]);
+    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,bones:(o.skeleton?.bones||[]).map(exportPath),joint_keys:[...used].sort()});
+   }
+   return {joints:jointIdentities,meshes:rows};
+  }
   if(mode==='mapping'){
-   const joints=[...(vrm.springBoneManager?.joints||[])];
+   const joints=jointObjects;
    const rows=joints.map((j,index)=>({index,name:j.bone.name,child:j.child?.name??null,settings:{hit_radius:j.settings.hitRadius,drag:j.settings.dragForce,gravity:j.settings.gravityPower,stiffness:j.settings.stiffness,gravity_dir:j.settings.gravityDir.toArray()}}));
    const passed=rows.every(j=>Object.values(j.settings).flat().every(Number.isFinite));
-   return {engine:'@pixiv/three-vrm',mode:'mapping',passed,spring:{joints:rows},scope:'Loaded native export settings only; no dynamics, rig or mesh acceptance'};
+   return {engine:'@pixiv/three-vrm',mode:'mapping',passed,spring:{joints:rows},export_inventory:await exportInventory(),scope:'Loaded native export settings only; no dynamics, rig or mesh acceptance'};
   }
   const facial=checkExpressions(vrm,objects,version);
   const expressionTrials=facial.trials;
@@ -127,7 +150,7 @@ try {
     }
   }
   head.quaternion.copy(headBase);vrm.update(1/60);
-  return {engine:'@pixiv/three-vrm',meshes,skinned,materials,morphs,missing,
+  return {engine:'@pixiv/three-vrm',meshes,skinned,materials,morphs,missing,export_inventory:await exportInventory(),
     expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,face_render:faceRender,face_evidence:faceEvidence,
     rig,spring,mesh_intersections,spring_targets,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,

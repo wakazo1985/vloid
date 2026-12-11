@@ -3,10 +3,10 @@ Every trial is an actual native export; never patch the delivered VRM.
 """
 import asyncio,copy,json,subprocess,uuid,time
 from pathlib import Path
-from assembly import status,hair_geometry
+from assembly import status,hair_geometry,inventory
 from face_body_fit import payload,equal_value,save_json,number,list_domain
 from outfit_fit import scoped_parameters
-from native_output import check_file,digest
+from native_output import check_file,digest,check_vroid
 from runtime_validation import verify_collider_quality,verify_mesh_quality
 from native_validation import collect,same
 
@@ -155,6 +155,50 @@ async def map_hair_targets(initial,options,apply,measure,restore,record):
     return {"status":"all_hair_controls_observed" if all(r["status"]=="observed_control_response" for r in result) else "incomplete",
             "groups":result,"scope":"Reversible isolated native stiffness probes; not proof of every native mesh or static exemption"}
 
+CLOTHING_TYPES={"TransferableGroupType.N00.Level1."+x for x in ("Tops","Bottoms","Onepiece","Shoes","Socks","InnerTop","InnerBottom","ClothingSet","AccessoryArm","AccessoryNeck")}
+
+def export_identity(report):
+    inventory=report.get("export_inventory",{})
+    def keyed(rows):
+        result={}
+        for row in rows:
+            key=row["key"]
+            if key in result:raise RuntimeError("Ambiguous exported object path: "+key)
+            result[key]={k:v for k,v in row.items() if k!="index"}
+        return result
+    joints=keyed(inventory.get("joints",[]));meshes=keyed(inventory.get("meshes",[]))
+    if not meshes:raise RuntimeError("Missing export mesh inventory")
+    return joints,meshes
+
+def removed_target_response(baseline,trial):
+    a,b=export_identity(baseline),export_identity(trial)
+    if any(not y.keys()<=x.keys() or any(y[k]!=x[k] for k in y) for x,y in zip(a,b)):
+        return {"status":"ambiguous_export_changes","joint_keys":[],"mesh_keys":[]}
+    joints=sorted(a[0].keys()-b[0].keys());meshes=sorted(a[1].keys()-b[1].keys())
+    influenced={j for k in meshes for j in a[1][k]["joint_keys"]}
+    status=("no_isolated_mesh_response" if not meshes else
+            "shared_or_ambiguous_control_response" if influenced!=set(joints) else
+            "observed_removed_target" if joints else "static_export_evidence")
+    return {"status":status,"joint_keys":joints,"mesh_keys":meshes}
+
+async def probe_worn_targets(targets,baseline,remove,measure,reopen,record):
+    initial=export_identity(baseline);rows=[]
+    for i,target in enumerate(targets):
+        row={**target,"status":"unconfirmed","joint_keys":[],"mesh_keys":[]}
+        if not target.get("removable"):
+            row["status"]="native_removal_not_supported";rows.append(row);record(row);continue
+        try:
+            await remove(target)
+            trial=await measure("item-"+str(i))
+            row.update(removed_target_response(baseline,trial))
+        finally:
+            await reopen()
+        restored=await measure("item-restored-"+str(i))
+        if export_identity(restored)!=initial:raise RuntimeError("Native checkpoint export identity differs after reopen")
+        row["restored_export_verified"]=True
+        rows.append(row);record(row)
+    return rows
+
 def candidates(category,rows):
     # VRoid's documented hair bounce controls. Do not change BoneCount or
     # SpringRootRate during correction because they can change topology.
@@ -280,7 +324,7 @@ async def repair_native_physics(call,root,out,lab,env,version):
             raise RuntimeError("Native physics probe export unconfirmed")
         proof=check_file(r,token,path);save_json(trial/"receipt.json",proof)
         report=trial/"runtime.json"
-        mode="mapping" if isinstance(i,str) and i.startswith(("map-","restore-")) else "standard"
+        mode="mapping" if isinstance(i,str) and i.startswith(("map-","restore-","item-")) else "standard"
         def run():
             with (trial/"runtime.log").open("wb") as log:
                 return subprocess.run([str(node),str(dest/"vrm-runtime-check.mjs"),str(path),str(report),mode],cwd=dest,env={**env,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browsers")},stdout=log,stderr=subprocess.STDOUT,timeout=300,check=False)
@@ -348,6 +392,44 @@ async def repair_native_physics(call,root,out,lab,env,version):
         receipt["hair_mapping"]=await map_hair_targets(final_report,list(hair_mapping_options(final_state)),
             lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record_mapping)
         same(final_state,await collect(call,token),"physics_mapping_restored")
+        worn=await inventory(call,token)
+        targets=[{"kind":"clothing","id":g["id"],"native_type":g["type"],"removable":g.get("removable") is True}
+                 for g in worn if g.get("active_leaf") is True and g["type"] in CLOTHING_TYPES]
+        targets.extend({"kind":"accessory","id":k,"removable":True} for k in sorted(final_state.get("accessories",{})))
+        receipt["worn_targets"]=targets
+        if targets:
+            checkpoint="physics-checkpoint-"+uuid.uuid4().hex+".vroid";cp=lab/"saves"/checkpoint
+            if cp.exists() or cp.is_symlink():raise RuntimeError("Native checkpoint already exists")
+            saved=payload(await call("save_as",{"expected_model":token,"filename":checkpoint}))
+            if saved.get("attached_copy") is not False:raise RuntimeError("Expected dedicated checkpoint")
+            proof=check_file(saved,token,cp);proof.update(check_vroid(cp));receipt["checkpoint"]=proof;persist()
+            group_ids={g["id"] for g in worn}
+            async def remove(target):
+                await status(call,token)
+                if target["kind"]=="clothing":
+                    r=payload(await call("remove_items",{"expected_model":token,"group":target["id"]}))
+                    if r.get("model_token")!=token or r.get("ok") is not True or r.get("partial") or not any(x.get("group_id")==target["id"] and x.get("removed") is True for x in r.get("outcomes",[])):
+                        raise RuntimeError("Exact clothing removal not confirmed")
+                    after={g["id"] for g in await inventory(call,token)}
+                    if target["id"] in after or after-group_ids:raise RuntimeError("Unexpected native group changes during probe")
+                else:
+                    r=payload(await call("edit_accessories",{"expected_model":token,"action":"remove","instance_id":target["id"]}))
+                    if r.get("model_token")!=token:raise RuntimeError("Accessory removal identity differs")
+                    rows=payload(await call("list_accessories",{}))
+                    if rows.get("model_token")!=token or {v["id"] for v in rows["instances"]}!=set(final_state["accessories"])-{target["id"]}:
+                        raise RuntimeError("Exact accessory removal not confirmed")
+            async def reopen():
+                nonlocal token
+                if digest(cp)!=proof["sha256"]:raise RuntimeError("Native checkpoint hash differs")
+                old=token
+                r=payload(await call("open_character",{"expected_model":old,"filename":checkpoint,"discard_unsaved":True}))
+                token=(await status(call))["model_token"]
+                if token==old or r.get("model_token")!=token:raise RuntimeError("Native checkpoint reopen unconfirmed")
+                same(final_state,await collect(call,token),"physics_checkpoint_restored")
+                if {g["id"] for g in await inventory(call,token)}!=group_ids:raise RuntimeError("Native group identities changed on checkpoint reopen")
+            def record_item(row):receipt.setdefault("worn_mapping_trials",[]).append(copy.deepcopy(row));persist()
+            receipt["worn_mapping"]=await probe_worn_targets(targets,final_report,remove,measure,reopen,record_item)
+            same(final_state,await collect(call,token),"physics_worn_mapping_restored")
         return receipt
     except Exception as exc:
         receipt["error"]=repr(exc)

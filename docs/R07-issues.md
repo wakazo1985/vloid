@@ -1,0 +1,38 @@
+# R07 固定30項目
+
+完了条件: 各項目の根拠・実装・必要な検証を確認し、未確認を合格としない。公開サンプルの不合格は生成モデルの不合格と区別する。R09の実機総合検証を前倒ししたことにはしない。
+
+| ID | 項目 | 状態 |
+|---|---|---|
+| 07-01 | 全頂点変形 | implemented |
+| 07-02 | 複合関節 | implemented |
+| 07-03 | 可動範囲と変形破綻 | open |
+| 07-04 | 未割当ウェイト | partial |
+| 07-05 | ネイティブ骨格照合 | open |
+| 07-06 | 髪SpringBone個別照合 | native_unverified |
+| 07-07 | 髪メッシュ所有関係 | partial |
+| 07-08 | 衣装個別照合 | native_unverified |
+| 07-09 | 装飾個別照合 | native_unverified |
+| 07-10 | 静的対象の除外根拠 | partial |
+| 07-11 | 揺れ対象のSpringBone欠落 | open |
+| 07-12 | Collider未割当判定 | partial |
+| 07-13 | 共有骨格制御 | partial |
+| 07-14 | VRM0 Collider貫通 | sample_failure |
+| 07-15 | VRM1 Collider貫通 | sample_failure |
+| 07-16 | VRM0メッシュ交差 | sample_failure |
+| 07-17 | VRM1メッシュ交差 | sample_failure |
+| 07-18 | 自己交差 | implemented |
+| 07-19 | 内部貫通 | partial |
+| 07-20 | 初期交差判別 | open |
+| 07-21 | 全フレーム交差 | partial |
+| 07-22 | 髪修正制御 | implemented |
+| 07-23 | 衣装装飾個別修正 | open |
+| 07-24 | 形状起因交差修正 | open |
+| 07-25 | 候補取りこぼし | partial |
+| 07-26 | 調整幅と揺れ維持 | open |
+| 07-27 | 完全復旧 | partial |
+| 07-28 | 貫通解消実証 | native_unverified |
+| 07-29 | 未照合時の合否 | open |
+| 07-30 | 時間・タイムアウト | partial |
+
+implemented = コードあり・最新CI未確認。native_unverified = 実機未確認。partial = 一部対応。sample_failure = 公開モデルで不合格観測。open = 未解決。
