@@ -15,7 +15,7 @@ class NativeValidationTests(unittest.TestCase):
               {"id":"b","type":"int","value":2,"persistent":False}]
         self.assertEqual(param_values(rows,"hair_bones"),{"a":.5})
         with self.assertRaises(RuntimeError):param_values([{"id":"a","type":"float","value":2,"min":0,"max":1}],"hair_bones")
-    def run_flow(self,mutate=False):
+    def run_flow(self,mutate=False,stuck=False):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);lab=root/"lab";out=root/"job";out.mkdir()
             (lab/"saves").mkdir(parents=True);(lab/"reviews").mkdir()
@@ -40,7 +40,7 @@ class NativeValidationTests(unittest.TestCase):
                 if name=="preview_expression":
                     state["expression"]=args["expression"];return b
                 if name=="capture_review":
-                    f=smile if state["expression"] else neutral
+                    f=smile if state["expression"] and not stuck else neutral
                     return {**b,"capture_id":args["label"],"views":args["views"],"size":args["size"],"images":{v:{"path":str(f),"sha256":digest(f)} for v in args["views"]}}
                 if name=="capture_body_reference":
                     f=lab/"saves"/(args["label"]+".json")
@@ -58,7 +58,12 @@ class NativeValidationTests(unittest.TestCase):
                     return {**b,"path":str(f),"bytes":f.stat().st_size,"sha256":digest(f)}
                 raise AssertionError(name)
             export={"status":"native_pair_verified","model_token":"t","save_receipt":{"model_token":"t","path":str(p),"bytes":p.stat().st_size,"sha256":digest(p)}}
-            if mutate:
+            if stuck:
+                with self.assertRaisesRegex(RuntimeError,"Native facial preview"):asyncio.run(verify_reopen(call,out,lab,export))
+                report=json.loads((out/"stage12-validation.json").read_text(encoding="utf8"))
+                self.assertEqual(report["expression_preview"]["recognized_preview_failures"],["Happy"])
+                self.assertEqual(state["writes"],[]);self.assertIsNone(state["expression"])
+            elif mutate:
                 with self.assertRaisesRegex(RuntimeError,"Numeric mismatch"):asyncio.run(verify_reopen(call,out,lab,export))
                 self.assertEqual(state["writes"],[])
             else:
@@ -69,6 +74,7 @@ class NativeValidationTests(unittest.TestCase):
                 self.assertFalse(r["dynamic_physics_verified"])
                 self.assertEqual(len(state["writes"]),2)
             self.assertEqual(digest(p),digest(out/p.name))
+    def test_inactive_recognized_native_expression(self):self.run_flow(stuck=True)
     def test_reopen_and_edit(self):self.run_flow()
     def test_reopen_changed_shape_rejected(self):self.run_flow(True)
 if __name__=="__main__":unittest.main()
