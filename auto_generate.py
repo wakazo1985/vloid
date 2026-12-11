@@ -100,10 +100,8 @@ async def generate(image, out, host, version=1):
     completed=["04"]
     def progress(stage,finish=None):
         if finish and finish not in completed:completed.append(finish)
-        path=out/"progress.json"
-        tmp=out/"progress.tmp"
-        tmp.write_text(json.dumps({"stage":stage,"completed":completed}),encoding="utf8")
-        tmp.replace(path)
+        from job_diagnostics import atomic_json
+        atomic_json(out/"progress.json",{"stage":stage,"completed":completed})
     progress("05")
     from fastmcp.client.transports import StdioTransport
     from pydantic_ai.mcp import MCPToolset
