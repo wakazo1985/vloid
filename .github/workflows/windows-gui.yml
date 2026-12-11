@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'launcher/**'
+      - 'tests/roadmap02_hardware.py'
       - '*.py'
       - '*.ps1'
       - '*.html'
@@ -25,6 +26,8 @@ jobs:
         run: |
           Copy-Item -Path *.py,*.ps1,index.html,requirements.txt,README.md -Destination dist/VLOID
           Copy-Item -Path docs -Destination dist/VLOID/docs -Recurse
+          New-Item -ItemType Directory -Force dist/VLOID/tests | Out-Null
+          Copy-Item tests/roadmap02_hardware.py -Destination dist/VLOID/tests/
           $exe = (Resolve-Path dist/VLOID/VLOID.exe).Path
           $p = Start-Process -FilePath $exe -ArgumentList '--check-package' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Package smoke check failed" }
