@@ -354,11 +354,11 @@ async def repair_native_physics(call,root,out,lab,env,version):
             raise RuntimeError("Native physics probe export unconfirmed")
         proof=check_file(r,token,path);save_json(trial/"receipt.json",proof)
         report=trial/"runtime.json"
-        mode="mapping" if isinstance(i,str) and i.startswith(("map-","restore-","item-")) else "physics"
+        mode="mapping" if isinstance(i,str) and i.startswith(("map-","restore-","item-")) else "physics-full"
         started=time.monotonic()
         def run():
             with (trial/"runtime.log").open("wb") as log:
-                return subprocess.run([str(node),str(dest/"vrm-runtime-check.mjs"),str(path),str(report),mode],cwd=dest,env={**env,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browsers")},stdout=log,stderr=subprocess.STDOUT,timeout=1200 if mode=="physics" else 300,check=False)
+                return subprocess.run([str(node),str(dest/"vrm-runtime-check.mjs"),str(path),str(report),mode],cwd=dest,env={**env,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browsers")},stdout=log,stderr=subprocess.STDOUT,timeout=1200 if mode=="physics-full" else 300,check=False)
         result=await asyncio.to_thread(run)
         data=json.loads(report.read_text(encoding="utf8"))
         receipt.setdefault("trial_timings",[]).append({"trial":i,"mode":mode,"seconds":round(time.monotonic()-started,3),"engine":data.get("timings",{})});persist()

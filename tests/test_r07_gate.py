@@ -71,3 +71,19 @@ class NativeBoneCorrespondenceTests(unittest.TestCase):
         self.assertEqual(compare_native_weighted_bones(native,exp)["status"],"unconfirmed")
         exp["weighted_bones"].append({"name":"hip","key":"h2","ancestors":[]})
         self.assertEqual(compare_native_weighted_bones(native,exp)["status"],"unconfirmed")
+
+class CoverageIntentTests(unittest.TestCase):
+    def test_missing_spring_and_unowned_joint_not_exempted(self):
+        from runtime_validation import classify_target_coverage
+        inv={"native_targets":[{"kind":"hair","id":"t/b","category":"HairFront","bone_count":3,"status":"unmapped"},{"kind":"hair_geometry","category":"HairFront","native":{"transferable_id":"t"},"status":"static_export_evidence"}]}
+        r=classify_target_coverage(inv,{"spring":{"joints":[{"index":7,"motion":"observed","settled":True}]}})
+        self.assertEqual([x["status"] for x in r["unresolved_targets"]],["expected_spring_unmapped","static_conflicts_with_native_spring_owner"])
+        self.assertEqual(r["unowned_runtime_joints"],[7])
+    def test_shared_control_requires_independent_geometry_evidence(self):
+        from runtime_validation import classify_target_coverage
+        inv={"native_targets":[{"kind":"hair","category":"HairFront","id":"a","status":"shared_control_pending","runtime_joints":[0]},{"kind":"hair_geometry","category":"HairFront","status":"observed_control_response","runtime_joints":[0]}]}
+        r=classify_target_coverage(inv,{"spring":{"joints":[{"index":0,"motion":"observed","settled":True}]}})
+        self.assertEqual(r["unresolved_targets"],[]);self.assertEqual(inv["native_targets"][0]["ownership"],"shared_control_corroborated_by_isolated_geometry")
+    def test_neutral_containment_rejected(self):
+        r=verify_mesh_quality({"status":"baseline_intersections_observed","errors":[],"pairs":[{"a":0,"b":1,"neutral":True,"baseline_classification":"neutral_containment_observed","new_intersection_samples":0}]})
+        self.assertFalse(r["passed"])

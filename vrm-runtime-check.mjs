@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 const root=dirname(fileURLToPath(import.meta.url));
 const [file,reportPath,mode='standard']=process.argv.slice(2);
-if(!['standard','mapping','physics','full'].includes(mode))throw Error('Unknown runtime mode');
+if(!['standard','mapping','physics','physics-full','full'].includes(mode))throw Error('Unknown runtime mode');
 if(!file||!reportPath)throw Error('Expected VRM path and report path');
 const data=await readFile(file);
 const sha256=createHash('sha256').update(data).digest('hex');
@@ -109,12 +109,12 @@ try {
    const passed=rows.every(j=>Object.values(j.settings).flat().every(Number.isFinite));
    return {engine:'@pixiv/three-vrm',mode:'mapping',passed,spring:{joints:rows},export_inventory:exportedInventory,scope:'Loaded native export settings only; no dynamics, rig or mesh acceptance'};
   }
-  if(mode==='physics'){
+  if(mode==='physics'||mode==='physics-full'){
    const {inspectSkin}=await import('/rig-check.mjs');
    const skins=[];vrm.scene.traverse(o=>{if(o.isSkinnedMesh)skins.push(o)});
    const t=performance.now(),skin=inspectSkin(skins);
    timings.skin_structure_ms=performance.now()-t;
-   const physics=await springRun();
+   const physics=await springRun(mode==='physics-full');
    const passed=skin.passed&&physics.spring.structure_passed&&['observed','no_springs_declared'].includes(physics.spring.motion_status)&&physics.mesh_intersections.errors.length===0;
    return {engine:'@pixiv/three-vrm',mode,passed,rig:{passed:skin.passed,scope:'Skin structure only; final full rig/face check separate'},export_inventory:exportedInventory,...physics,timings,scope:'Actual native export spring/mesh trial'};
   }

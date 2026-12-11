@@ -14,17 +14,17 @@
 | 07-08 | 衣装個別照合 | native_unverified |
 | 07-09 | 装飾個別照合 | native_unverified |
 | 07-10 | 静的対象の除外根拠 | partial |
-| 07-11 | 揺れ対象のSpringBone欠落 | open |
+| 07-11 | 揺れ対象のSpringBone欠落 | implemented — native BoneCount / export ownership mismatch gate |
 | 07-12 | Collider未割当判定 | partial |
-| 07-13 | 共有骨格制御 | partial |
+| 07-13 | 共有骨格制御 | partial — isolated geometry corroboration required |
 | 07-14 | VRM0 Collider貫通 | sample_failure |
 | 07-15 | VRM1 Collider貫通 | sample_failure |
 | 07-16 | VRM0メッシュ交差 | sample_failure |
 | 07-17 | VRM1メッシュ交差 | sample_failure |
 | 07-18 | 自己交差 | implemented |
 | 07-19 | 内部貫通 | partial |
-| 07-20 | 初期交差判別 | open |
-| 07-21 | 全フレーム交差 | implemented — 両形式720動的フレームCIを追加、結果未取得 |
+| 07-20 | 初期交差判別 | partial — containment rejected, varying/persistent contact classified; intent unresolved |
+| 07-21 | 全フレーム交差 | automated_pass — 両形式720動的フレーム実行確認。生成工程への適用追加 |
 | 07-22 | 髪修正制御 | implemented |
 | 07-23 | 衣装装飾個別修正 | native_unverified |
 | 07-24 | 形状起因交差修正 | partial |
@@ -33,7 +33,7 @@
 | 07-27 | 完全復旧 | partial |
 | 07-28 | 貫通解消実証 | native_unverified |
 | 07-29 | 未照合時の合否 | implemented |
-| 07-30 | 時間・タイムアウト | partial — 旧実行469/735秒、更新版エンジン342/453秒、dual BVH修正後は未計測 |
+| 07-30 | 時間・タイムアウト | automated_pass — 物理/交差336→1.99秒、449→5.05秒。全720動的フレーム17.23/59.47秒。Windows実機計測はR09 |
 
 implemented = コードあり・最新CI未確認。native_unverified = 実機未確認。partial = 一部対応。sample_failure = 公開モデルで不合格観測。open = 未解決。
 
@@ -41,3 +41,5 @@ implemented = コードあり・最新CI未確認。native_unverified = 実機�
 - e2c4337a: https://github.com/wakazo1985/vloid/actions/runs/48821056232 — 23/23 unit, VRM0/1実モデルの構造・駆動試験合格。貫通ゼロを意味しない。
 - https://github.com/wakazo1985/vloid/actions/runs/48821056179 — Windows/Ubuntu契約試験合格。
 - automated_pass は記載の自動検査のみ合格。native_unverified を変更しない。
+
+- 4cff508f: https://github.com/wakazo1985/vloid/actions/runs/48823636470 — 24/24単体、両形式720動的フレーム試験実行成功。両公開モデルとも貫通・新規交差あり。

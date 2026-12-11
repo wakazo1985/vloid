@@ -66,3 +66,10 @@ test('dual BVH detects changes with overlapping broad-phase bounds',()=>{
  b.position.x=.75;scene.updateMatrixWorld(true);m.sample('head',2);
  const r=m.report();assert.equal(r.errors.length,0);assert.deepEqual(r.pairs[0].observations.map(x=>x.surface),[true,false,true]);assert.equal(r.performance.dualBVH,true);m.dispose();
 });
+
+test('neutral containment and persistent surface contact are distinguished',()=>{
+ const scene=new Group(),bone=new Object3D();scene.add(bone);
+ const inner=new Mesh(new BoxGeometry(.2,.2,.2),new MeshBasicMaterial()),outer=new Mesh(new BoxGeometry(2,2,2),new MeshBasicMaterial());bone.add(inner);scene.add(outer);
+ scene.updateMatrixWorld(true);const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);m.sample('head',1);
+ assert.equal(m.report().pairs[0].baseline_classification,'neutral_containment_observed');m.dispose();
+});

@@ -99,7 +99,7 @@ export function createMeshMonitor(scene,joints){
      test={a:a.revision,b:b.revision,surface,enclosed,hit:surface||enclosed==='observed'};pairCache.set(key,test);
     }
     const {surface,enclosed,hit}=test;
-    if(driver==='neutral')p.neutral=hit;
+    if(driver==='neutral'){p.neutral=hit;p.neutral_containment=enclosed;}
     p.observations.push({driver,frame,mode,hit,surface,containment:enclosed});
     if(mode!=='control'){p.samples++;if(hit)p.intersecting_samples++;
     if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}}
@@ -119,6 +119,10 @@ export function createMeshMonitor(scene,joints){
   for(const p of pairs){
    const controls=new Map(p.observations.filter(o=>o.mode==='control').map(o=>[o.driver+':'+o.frame,o.hit]));
    p.dynamic_only=[];p.also_in_control=[];p.control_missing=[];
+   const dynamic=p.observations.filter(o=>o.mode==='dynamic'&&o.driver!=='neutral');
+   p.baseline_classification=!p.neutral?'no_neutral_contact':p.neutral_containment==='observed'?'neutral_containment_observed':dynamic.some(o=>!o.hit)?'neutral_contact_varies_with_pose':'persistent_neutral_contact_unclassified';
+   p.baseline_containment_samples=dynamic.filter(o=>o.containment==='observed').length;
+   p.containment_indeterminate_samples=dynamic.filter(o=>o.containment==='indeterminate').length;
    for(const o of p.observations.filter(o=>o.mode==='dynamic'&&o.driver!=='neutral'&&o.hit&&p.neutral===false)){
     const key=o.driver+':'+o.frame, entry={driver:o.driver,frame:o.frame};
     if(!controls.has(key))p.control_missing.push(entry);else if(controls.get(key))p.also_in_control.push(entry);else p.dynamic_only.push(entry);

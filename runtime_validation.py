@@ -59,7 +59,9 @@ def verify_mesh_quality(mesh):
              "dynamic_only":p.get("dynamic_only",[]),"also_in_control":p.get("also_in_control",[]),"control_missing":p.get("control_missing",[])}
             for p in mesh.get("pairs",[]) if p.get("new_intersection_samples",0)>0]
     self_failed=[p for p in mesh.get("self_intersections",[]) if p.get("new_intersection_samples",0)>0]
-    return {"status":status,"failed_pairs":failed,"failed_self_intersections":self_failed,"passed":status!="new_intersections_observed" and not failed and not self_failed,
+    baseline=[{"a":p["a"],"b":p["b"],"classification":p.get("baseline_classification","unclassified")} for p in mesh.get("pairs",[]) if p.get("neutral") is True]
+    contained=[p for p in mesh.get("pairs",[]) if p.get("baseline_classification")=="neutral_containment_observed" or p.get("baseline_containment_samples",0)>0]
+    return {"status":status,"failed_pairs":failed,"failed_self_intersections":self_failed,"baseline_contacts":baseline,"containment_failures":[{"a":p["a"],"b":p["b"]} for p in contained],"passed":status!="new_intersections_observed" and not failed and not self_failed and not contained,
             "full_mesh_collision_certification":"unconfirmed"}
 
 def native_physics_inventory(native,spring,exported_targets=None):
@@ -118,6 +120,38 @@ def compare_native_weighted_bones(native,export):
     return {"status":"observed" if rows and all(r["status"]=="weighted_hierarchy_observed" for r in rows) else "unconfirmed","bones":rows,
             "scope":"Unique exact native body bone names, positive skin influence and matched ancestor relationships; not complete hair/accessory identity or bind-pose equivalence"}
 
+def classify_target_coverage(inventory,report):
+    targets=inventory["native_targets"]
+    springs={j["index"]:j for j in report["spring"].get("joints",[])}
+    # Native bone groups explicitly specify the intention to animate.
+    # A geometry-only removal with a matching owner and no spring influence
+    # contradicts that intention. No length-based guess about short hair.
+    for t in targets:
+        if t["kind"]=="hair" and isinstance(t.get("bone_count"),int) and t["bone_count"]>0 and not t.get("runtime_joints"):
+            t["status"]="expected_spring_unmapped"
+        if t["kind"]=="hair_geometry" and t.get("status")=="static_export_evidence":
+            native=t.get("native",{});transferable=native.get("transferable_id")
+            related=[h for h in targets if h["kind"]=="hair" and h.get("category")==t.get("category") and isinstance(transferable,str) and h["id"].startswith(transferable+"/")]
+            if related:t["status"]="static_conflicts_with_native_spring_owner"
+            else:t["status"]="static_intent_unconfirmed"
+        if t.get("status")=="observed_control_response":
+            indices=t.get("runtime_joints",[])
+            if not indices or any(i not in springs or springs[i].get("motion")!="observed" or not springs[i].get("settled") for i in indices):
+                t["status"]="dynamic_evidence_incomplete"
+    # Shared control is supported if every native group maps to the actual
+    # same exported target, not just by matching names or assuming exclusivity.
+    for t in targets:
+        if t["kind"]!="hair" or t.get("status")!="shared_control_pending":continue
+        indices=set(t.get("runtime_joints",[]))
+        related=[g for g in targets if g["kind"]=="hair_geometry" and g.get("category")==t.get("category") and g.get("status")=="observed_control_response" and set(g.get("runtime_joints",[]))==indices]
+        if len(related)==1 and indices and all(i in springs and springs[i].get("motion")=="observed" and springs[i].get("settled") for i in indices):
+            t["status"]="observed_control_response"
+            t["ownership"]="shared_control_corroborated_by_isolated_geometry"
+    # Do not silently mark unsupported static items as verified.
+    unresolved=[t for t in targets if t.get("status") not in ("observed_control_response","static_verified")]
+    covered={i for t in targets if t.get("status")=="observed_control_response" for i in t.get("runtime_joints",[])}
+    return {"unresolved_targets":unresolved,"unowned_runtime_joints":sorted(set(springs)-covered)}
+
 def _verify_vrm_runtime(root,out,export_report,env):
     root=Path(root);out=Path(out)
     vrm=out/(out.name+".vrm")
@@ -128,7 +162,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if not all(p.is_file() for p in (node,script,dest/"vrm-expression-check.mjs",dest/"vrm-rig-check.mjs",dest/"vrm-spring-check.mjs",dest/"vrm-mesh-check.mjs")):raise RuntimeError("Local VRM runtime setup missing")
     if report.exists():raise RuntimeError("Runtime report already exists")
     with (out/"stage12-vrm-runtime.log").open("wb") as log:
-        subprocess.run([str(node),str(script),str(vrm),str(report)],cwd=dest,
+        subprocess.run([str(node),str(script),str(vrm),str(report),"full"],cwd=dest,
             env={**env,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browsers")},stdout=log,stderr=subprocess.STDOUT,timeout=1200,check=True)
     r=json.loads(report.read_text(encoding="utf8"))
     if r.get("sha256")!=expected or digest(vrm)!=expected or r.get("passed") is not True:
@@ -168,28 +202,29 @@ def _verify_vrm_runtime(root,out,export_report,env):
                             target["static_evidence"]={"reason":"Exact native target removal eliminated only non-spring-influenced geometry; all remaining export identities and checkpoint restoration verified","intent":"not_established"}
             if kind!="hair":continue
             g=groups.get((target["category"],target["id"]))
-            if not g or g.get("status")!="observed_control_response" or not g.get("restored_export_verified"):continue
+            if not g or g.get("status") not in ("observed_control_response","shared_or_ambiguous_control_response") or not g.get("restored_export_verified"):continue
             indices=[j["index"] for j in g["joints"]]
             final_joints={j["index"]:j for j in r["spring"]["joints"]}
             if not indices or any(i not in joint_targets or not joint_targets[i]["meshes"] for i in indices):continue
             if any(i["index"] not in final_joints or any(final_joints[i["index"]].get(k)!=i.get(k) for k in ("name","child")) for i in g["joints"]):continue
-            target["status"]="observed_control_response"
+            target["status"]="shared_control_pending" if g["status"]=="shared_or_ambiguous_control_response" else "observed_control_response"
             target["runtime_joints"]=indices
             target["runtime_chains"]=[c["index"] for c in chains if set(indices)&set(c["runtime_indices"])]
             target["runtime_meshes"]=sorted({m["index"] for i in indices for m in joint_targets[i]["meshes"]})
     from job_diagnostics import atomic_json
     # Persist and explicitly distinguish coverage from structural engine success.
     inventory=r["native_physics_inventory"]
-    inventory["unresolved_targets"]=[x for x in inventory["native_targets"] if x.get("status") not in ("observed_control_response","static_verified")]
+    inventory.update(classify_target_coverage(inventory,r))
     no_collider=[]
     for j in r["spring"].get("joints",[]):
         if j.get("collision_status")!="no_colliders":continue
         affected=next((x["meshes"] for x in r.get("spring_targets",{}).get("joint_targets",[]) if x["index"]==j["index"]),[])
         no_collider.append({"index":j["index"],"affected_meshes":[m["index"] for m in affected],"status":"unconfirmed",
             "reason":"Collider groups are optional in VRM; mesh-level proof and intended coverage still required"})
-    r["r07_coverage"]={"status":"unconfirmed" if inventory["unresolved_targets"] or no_collider or r.get("spring_targets",{}).get("status")=="unassociated_joints_present" or r["native_body_correspondence"]["status"]!="observed" else "observed",
+    r["r07_coverage"]={"status":"unconfirmed" if inventory["unresolved_targets"] or inventory["unowned_runtime_joints"] or no_collider or r.get("spring_targets",{}).get("status")=="unassociated_joints_present" or r["native_body_correspondence"]["status"]!="observed" else "observed",
         "collider_absence":no_collider,
         "unresolved_target_count":len(inventory["unresolved_targets"]),
+        "unowned_runtime_joints":inventory["unowned_runtime_joints"],
         "collider_status":r["spring"].get("collision_status"),
         "full_mesh_collision_certification":"unconfirmed"}
     atomic_json(report,r)
