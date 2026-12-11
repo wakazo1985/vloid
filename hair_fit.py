@@ -17,6 +17,7 @@ SELECT=schema({"id":STR,"note":STR})
 EDITS=schema({"scales":{"type":"array","maxItems":12,"items":schema({"scope":STR,"factor":NUM})},
     "draw":{"type":"array","maxItems":4,"items":schema({"anchor_id":STR,"points":{"type":"array","items":XYZ,
         "minItems":2,"maxItems":64},"width":NUM,"thickness":NUM})},"note":STR})
+HAIR_MODE=schema({"style":{"type":"string","enum":["hair","bald"]},"note":STR})
 COLOR=schema({"rgba":{"type":"array","items":NUM,"minItems":4,"maxItems":4},"note":STR})
 
 def checked(r,token):
@@ -105,11 +106,49 @@ def decode_previews(result,ids):
     if not found:raise RuntimeError("No native preset previews available")
     return [(i,found[i]) for i in ids if i in found]
 
+HAIR_GROUP_TYPES=frozenset("TransferableGroupType.N00.Level1."+name for name in (*CATEGORIES,"BaseHair"))
+
+async def clear_hair(call,token,record):
+    """Remove only verified, removable native hairstyle groups on the dedicated copy."""
+    async def inventory():
+        r=checked(await call("list_groups",{"expected_model":token}),token)
+        if r.get("membership_complete") is not True or not isinstance(r.get("groups"),list):
+            raise RuntimeError("Incomplete hair membership inventory")
+        return r["groups"]
+    before=await inventory()
+    targets=[g for g in before if g.get("active") is True and g.get("type") in HAIR_GROUP_TYPES]
+    if any(g.get("removable") is not True or not isinstance(g.get("id"),str) or not g["id"] for g in targets):
+        raise RuntimeError("Native hair group cannot be verified as removable")
+    record("bald_plan",{"groups":[{"id":g["id"],"type":g["type"]} for g in targets]})
+    # Native removal may include children. Re-list before touching each exact ID.
+    removed=[]
+    for g in targets:
+        live=await inventory()
+        current=next((x for x in live if x.get("id")==g["id"] and x.get("active") is True),None)
+        if current is None:continue
+        if current.get("type")!=g["type"] or current.get("removable") is not True:
+            raise RuntimeError("Hair removal identity changed")
+        r=checked(await call("remove_items",{"expected_model":token,"group":g["id"]}),token)
+        record("remove_hair_group",r)
+        if r.get("ok") is not True or not any(x.get("group_id")==g["id"] and x.get("removed") is True for x in r.get("outcomes",[])):
+            raise RuntimeError("Hair removal unconfirmed")
+        removed.append(g["id"])
+    after=await inventory()
+    if any(g.get("active") is True and g.get("type") in HAIR_GROUP_TYPES for g in after):
+        raise RuntimeError("Active native hair remains")
+    groups=checked(await call("list_hair_groups",{"expected_model":token}),token)["groups"]
+    if groups:raise RuntimeError("Native hair geometry remains")
+    # BaseHair may include scalp texture; if native removal is unavailable, fail above.
+    record("bald_verified",{"removed":removed,"active_hair_groups":0})
+    return {"status":"native_hair_values_verified","style":"bald","groups":0,"custom_geometry_edits":0,
+            "removed_groups":len(removed),"hair_color":None}
+
 def proposer(host,model,reference,out):
     def run(kind,context,image=None):
         from hair_detail import DETAIL,MATERIAL
-        forms={"shortlist":SHORTLIST,"select":SELECT,"edit":EDITS,"color":COLOR,"detail":DETAIL,"material":MATERIAL}
+        forms={"style":HAIR_MODE,"shortlist":SHORTLIST,"select":SELECT,"edit":EDITS,"color":COLOR,"detail":DETAIL,"material":MATERIAL}
         prompts={
+          "style":"Choose bald only when the reference clearly shows a hairless scalp. Headwear, cropping, hidden hair, very short hair or uncertainty are not bald. Otherwise select hair. Report the visible evidence.",
           "shortlist":"Choose up to six owned native HairSet preset IDs based on the reference hairstyle and native labels. Return exact IDs.",
           "select":"Reference is at left and numbered native preset thumbnails are at right. Choose the closest visible silhouette. Return the exact ID corresponding to a thumbnail number.",
           "edit":"Match the visible hair silhouette using existing native brush groups. Scale length only where needed. Optional draw actions use the existing strand anchor in its own local guide coordinates in metres: start within 1 cm of its root. Do not interpret image coordinates as metres; unseen back is uncertain. Use no edits if unsupported. Do not combine a scale and draw on the same group.",
@@ -131,6 +170,13 @@ async def fit_hair(call,propose,reference,out):
         token=status.get("model_token")
         if not token or status.get("mode")!="copy" or status.get("writes_blocked"):
             raise RuntimeError("Dedicated ready model required")
+        style=await asyncio.to_thread(propose,"style",{"task":"Determine whether the reference visibly has no hair"})
+        if not isinstance(style,dict) or set(style)!={"style","note"} or style["style"] not in ("hair","bald") or not isinstance(style["note"],str):
+            raise ValueError("Invalid hair style decision")
+        record("hair_style",style)
+        if style["style"]=="bald":
+            report.update(await clear_hair(call,token,record))
+            return report
         catalog=await presets(call,token)
         if not catalog:raise RuntimeError("No owned HairSet presets")
         save_json(out/"stage06-presets.json",catalog)
