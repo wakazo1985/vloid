@@ -66,6 +66,11 @@ def gpu_sampler(stop,rows):
         stop.wait(2)
 
 def run(photos,illustrations,versions=(1,)):
+    from job_diagnostics import workspace_lease
+    with workspace_lease(ROOT):
+        return _run(photos,illustrations,versions)
+
+def _run(photos,illustrations,versions=(1,)):
     if not versions or any(type(v)!=int or v not in (0,1) for v in versions) or len(set(versions))!=len(versions):raise ValueError("不正なVRM形式")
     selected=cases(photos,illustrations)
     app.setup_dirs()
@@ -74,7 +79,8 @@ def run(photos,illustrations,versions=(1,)):
       "scope":"Actual local generation, not mocked. No ground-truth likeness threshold. GPU samples measure entire device.",
       "versions":list(versions)}
     def save():
-        tmp=suite/"results.tmp";tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf8");tmp.replace(suite/"results.json")
+        from job_diagnostics import atomic_json
+        atomic_json(suite/"results.json",report)
     save()
     jobs=Jobs(ROOT,app.GENERATE_LOCK,app.analyze_full)
     for case in selected:
