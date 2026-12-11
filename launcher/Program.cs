@@ -5,12 +5,35 @@ using System.Windows.Forms;
 
 internal static class Program
 {
+    internal static string? WriteLog(string path,string line)
+    {
+        try{
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.AppendAllText(path,line,Encoding.UTF8);
+            return null;
+        }catch(Exception ex) when(ex is IOException || ex is UnauthorizedAccessException){
+            return ex.ToString();
+        }
+    }
     [STAThread]
     static void Main(string[] args)
     {
+        if(args.Contains("--check-log-write"))
+        {
+            var dir=Path.Combine(AppContext.BaseDirectory,"r02-log-test-"+Guid.NewGuid().ToString("N"));
+            try{
+                Directory.CreateDirectory(dir);
+                var file=Path.Combine(dir,"test.log");
+                var normal=WriteLog(file,"test");
+                var failed=WriteLog(Path.Combine(file,"impossible.log"),"test");
+                Environment.ExitCode=normal==null && File.ReadAllText(file)=="test" && !string.IsNullOrWhiteSpace(failed)?0:3;
+            }catch{Environment.ExitCode=4;}
+            finally{if(Directory.Exists(dir))Directory.Delete(dir,true);}
+            return;
+        }
         if (args.Contains("--check-package"))
         {
-            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","ui_jobs.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py","tests/roadmap14_acceptance.py"}
+            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","ui_jobs.py","job_diagnostics.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py","tests/roadmap14_acceptance.py"}
                 .All(p=>File.Exists(Path.Combine(AppContext.BaseDirectory,p))) ? 0 : 2;
             return;
         }
@@ -25,6 +48,7 @@ internal sealed class Launcher : Form
     private readonly TextBox source = new(){Dock=DockStyle.Fill};
     private readonly TextBox log = new(){Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Font=new Font("Consolas",10)};
     private readonly Label status = new(){AutoSize=true,Text="準備状況を確認してください。"};
+    private readonly Label logWarning = new(){AutoSize=true,ForeColor=Color.Firebrick,Visible=false};
     private readonly ProgressBar progress = new(){Dock=DockStyle.Fill,Maximum=5};
     private readonly Button choose = new(){Text="参照…",AutoSize=true};
     private readonly Button setup = new(){Text="セットアップ",AutoSize=true};
@@ -69,7 +93,8 @@ internal sealed class Launcher : Form
         buttons.Controls.AddRange(new Control[]{setup,start,stop,diagnostics,acceptance,output,logs});
         layout.Controls.Add(buttons,0,4);
         layout.Controls.Add(progress,0,5);
-        layout.Controls.Add(status,0,6);
+        var notices=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};
+        notices.Controls.Add(status);notices.Controls.Add(logWarning);layout.Controls.Add(notices,0,6);
         layout.Controls.Add(log,0,7);
         Controls.Add(layout);
         choose.Click+=(_,_)=>{using var dialog=new FolderBrowserDialog{Description="正規のVRoid Studioがあるフォルダを選択"};if(dialog.ShowDialog(this)==DialogResult.OK)source.Text=dialog.SelectedPath;};
@@ -103,12 +128,22 @@ internal sealed class Launcher : Form
     }
     private void Append(string text)
     {
+        var line=$"[{DateTimeOffset.UtcNow:O}] {text}{Environment.NewLine}";
+        string? error;
+        lock(logLock){error=Program.WriteLog(LogPath,line);}
+        void ShowLine(){
+            if(IsDisposed)return;
+            if(log.TextLength>200000)log.Clear();
+            log.AppendText(line);
+            if(error!=null){
+                logWarning.Text="ログ保存に失敗しました。画面のログを確認してください。";
+                logWarning.Visible=true;
+                log.AppendText(error+Environment.NewLine);
+            }
+        }
         if(IsDisposed)return;
-        if(InvokeRequired){try{BeginInvoke(new Action(()=>Append(text)));}catch(InvalidOperationException){}return;}
-        var line=$"[{DateTime.Now:HH:mm:ss}] {text}{Environment.NewLine}";
-        if(log.TextLength>200000)log.Clear();
-        log.AppendText(line);
-        try{lock(logLock){Directory.CreateDirectory(Local("logs"));File.AppendAllText(LogPath,line,Encoding.UTF8);}}catch(IOException){}
+        if(InvokeRequired){try{BeginInvoke((Action)ShowLine);}catch(InvalidOperationException){}return;}
+        ShowLine();
     }
     private ProcessStartInfo Info(string exe,IEnumerable<string> args)
     {
@@ -126,8 +161,8 @@ internal sealed class Launcher : Form
     private Process Launch(ProcessStartInfo info)
     {
         var p=new Process{StartInfo=info};
-        p.OutputDataReceived+=(_,e)=>{if(e.Data!=null)Append(e.Data);};
-        p.ErrorDataReceived+=(_,e)=>{if(e.Data!=null)Append(e.Data);};
+        p.OutputDataReceived+=(_,e)=>{if(e.Data!=null)Append("[stdout] "+e.Data);};
+        p.ErrorDataReceived+=(_,e)=>{if(e.Data!=null)Append("[stderr] "+e.Data);};
         if(!p.Start())throw new InvalidOperationException("プロセスを開始できません。");
         p.BeginOutputReadLine();p.BeginErrorReadLine();return p;
     }
@@ -153,7 +188,7 @@ internal sealed class Launcher : Form
                 progress.Value++;
             }
             status.Text="セットアップ処理終了（実機生成は未検証）";Append(status.Text);
-        }catch(Exception ex){status.Text="セットアップ失敗";Append(ex.Message);MessageBox.Show(this,ex.Message,"エラー");}
+        }catch(Exception ex){status.Text="セットアップ失敗";Append(ex.ToString());MessageBox.Show(this,ex.Message,"エラー");}
         finally{busy=false;RefreshButtons();}
     }
     private async Task DiagnosticsAsync()
@@ -176,7 +211,7 @@ internal sealed class Launcher : Form
             await p.WaitForExitAsync();
             status.Text=p.ExitCode==0?"選択した診断が終了（全工程合格ではありません）":"実機診断失敗（results.json とログを確認）";
             Append(status.Text);
-        }catch(Exception ex){status.Text="診断失敗";Append(ex.Message);}
+        }catch(Exception ex){status.Text="診断失敗";Append(ex.ToString());}
         finally{busy=false;RefreshButtons();}
     }
     private string[]? SelectReferences(string title)
@@ -204,7 +239,7 @@ internal sealed class Launcher : Form
             status.Text=p.ExitCode==0?"総合パイプライン検証終了（見た目の一致は別途確認）":"総合検証に失敗した項目があります";
             Append(status.Text);
             OpenFolder("output");
-        }catch(Exception ex){status.Text="総合検証失敗";Append(ex.Message);}
+        }catch(Exception ex){status.Text="総合検証失敗";Append(ex.ToString());}
         finally{busy=false;RefreshButtons();}
     }
     private async Task StartAsync()
@@ -216,13 +251,13 @@ internal sealed class Launcher : Form
             app=started;status.Text="操作画面をブラウザで起動中";RefreshButtons();
             await started.WaitForExitAsync();
             status.Text="アプリ終了 ("+started.ExitCode+")";Append(status.Text);
-        }catch(Exception ex){status.Text="起動失敗";Append(ex.Message);}
+        }catch(Exception ex){status.Text="起動失敗";Append(ex.ToString());}
         finally{if(app==started)app=null;started?.Dispose();if(!IsDisposed)RefreshButtons();}
     }
     private void StopApp()
     {
         try{if(Running)app!.Kill(entireProcessTree:true);}
-        catch(Exception ex){Append(ex.Message);}
+        catch(Exception ex){Append(ex.ToString());}
     }
     private void OpenFolder(string name)
     {
