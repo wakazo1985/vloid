@@ -33,4 +33,28 @@ class ExportTests(unittest.TestCase):
             j.jobs["avatar-one"]={"id":"avatar-one","status":"failed","error":"test","private":"hidden"}
             self.assertEqual(j.history(),[{"id":"avatar-one","status":"failed","error":"test"}])
             with self.assertRaises(KeyError):j.get("../")
+    def test_analysis_only_recovers_without_model(self):
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);j=Jobs(root,threading.Lock(),lambda *args:{"face":[],"pose":[],"status":"no_detection"})
+            name=j.start(b"fixture","photo",kind="analyze")
+            deadline=time.monotonic()+5
+            while j.get(name)["status"]=="running" and time.monotonic()<deadline:time.sleep(.02)
+            self.assertEqual(j.get(name)["status"],"success")
+            self.assertEqual(j.get(name)["completed"],["04"])
+            self.assertTrue(j.file(name,"analysis-result.json").is_file())
+            (j.folder(name)/(name+".vrm")).write_bytes(b"not generated")
+            with self.assertRaises(KeyError):j.file(name,name+".vrm")
+            recovered=Jobs(root,threading.Lock(),None);recovered.recover()
+            self.assertEqual(recovered.get(name)["status"],"success")
+    def test_psd_only_exception_preserves_job(self):
+        import time
+        def broken(*args):raise ValueError("fixture decomposition")
+        with tempfile.TemporaryDirectory() as d:
+            j=Jobs(Path(d),threading.Lock(),None,broken)
+            name=j.start(b"x","anime",kind="decompose")
+            deadline=time.monotonic()+5
+            while j.get(name)["status"]=="running" and time.monotonic()<deadline:time.sleep(.02)
+            self.assertEqual(j.get(name)["status"],"failed")
+            self.assertIn("fixture decomposition",j.file(name,"generation.log").read_text(encoding="utf8"))
 if __name__=="__main__":unittest.main()
