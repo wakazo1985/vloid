@@ -17,3 +17,7 @@
 - 固定上流 bridge.py:126,180,575-576 のログファイル名・run_directoryを照合。新規専用runのログを収集し、ファイル単位の欠落・書込失敗とrun件数もmanifestに残す。実機での実ファイル収集はR09。
 - MCPセッション全体に相関IDを追加。各記録にprogress.json、または受付時のjob-state.jsonに基づく工程番号を追加。Ollamaの公式 /api/version、/api/tags、/api/chat に従い版・モデルdigest・使用量を記録する。重複メタデータ要求は除去した。https://docs.ollama.com/api/tags ; https://docs.ollama.com/api/chat
 - 直前版CI 48792221817 はWindowsとUbuntuの両ジョブ成功を確認。追加試験（工程番号、相関ID、欠落ファイル）を含む7件の最新版試験は run 48792793421、全体回帰は run 48792793837、最新版ビルド/実SDKは run 48792564839 / 48792564733。確認時点で未確定のためR03は未完了。
+
+
+## 最終判定
+最新版のWindows/Ubuntu個別7件 run 48792793421、全体回帰 run 48792793837、実SDK run 48792564733、Windows GUI package run 48792564839 はすべて成功確認。R03の実装・自動試験ゲート完了。実際のVRoid/Ollamaのログ受入れはR09で未実施。
