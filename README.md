@@ -1,8 +1,8 @@
 # VLOID — 画像からVRoidへ
-開発版 0.1.0 / Windows x64 / ローカル実行
+開発版 0.2.0 / Windows x64 / ローカル実行
 
 目的: 人物写真・イラストから編集可能な .vroid と配信用 .vrm を自動生成する。
-現段階は画像解析基盤。3D変換・VRoid保存は未実装であり、完成版ではない。
+画像解析とローカルAIによるネイティブVRoid編集・出力の実験版。実機検証前のため完成版ではない。
 
 ## 起動
 ZIP展開後、初回のみ setup.cmd を実行（ネット接続必要、管理者権限不要）。
@@ -45,3 +45,6 @@ setup-seethrough.cmd を実行してから、画面の「イラストのパー�
 
 ## ネイティブ保存テスト
 setup-vroid.cmd 後、check-vroid-export.cmd を実行します。上流 client_repl.py のバッチ機能で顔・身体パラメータ取得、3方向撮影、save_as、export_vrm を呼び出し、上流 vrm_inspect.py で出力を検査します。成功時は output/native-check-*/ に VROID・VRMをコピーします。元画像に合わせる処理ではありません。実機未検証です。
+
+## 画像からVRoid自動生成（実験版）
+setup.cmd → setup-vroid.cmd → setup-ai.cmd の順に実行し、start.cmd から画像を選んで「VRoid自動生成」を押す。Ollama Windowsスタンドアロン、Qwen3-VL 8B、Pydantic AI、VRoid Character MCPを利用する。既存のAI推論・ツール呼び出し・ネイティブ保存を直接使用する。初回モデル取得はネット接続が必要。生成時はlocalhostのみ、Ollamaのクラウド無効化、モデルとランタイムを同一フォルダに保存する。入力・出力・操作ログは output/avatar-*/。画像解析・PSD分解は別機能で、現時点で自動生成AIに連結していない。実際のネイティブ推論・保存、再オープン、再現精度は未検証。VRoidの独自衣装・特殊髪型の完全再現は保証しない。
