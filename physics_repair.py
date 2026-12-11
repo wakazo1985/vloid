@@ -30,6 +30,15 @@ def motion_preserved(before,after):
         before_tail,after_tail=j.get("max_tail_displacement"),q.get("max_tail_displacement")
         if before_tail is not None or after_tail is not None:
             if not number(before_tail) or not number(after_tail) or after_tail<.5*before_tail:return False
+        x,y=j.get("drivers"),q.get("drivers")
+        if x is not None or y is not None:
+            if not isinstance(x,dict) or not isinstance(y,dict) or x.keys()!=y.keys():return False
+            for driver,d in x.items():
+                e=y[driver]
+                if d.get("frames")!=e.get("frames") or not number(e.get("max_final_step")) or e["max_final_step"]>=.01:return False
+                for metric,floor in (("max_rotation",.001),("max_tail_displacement",.0001)):
+                    a0,b0=d.get(metric),e.get(metric)
+                    if not number(a0) or not number(b0) or (a0>floor and b0<.5*a0):return False
     return True
 
 def exported_stiffness_changes(before,after):
@@ -77,7 +86,7 @@ def general_candidates(rows):
         new=max(lo,old-.1*(hi-lo))
         # Never set a positive amplitude to zero.
         if new>0 and not equal_value(old,new):
-            yield {"domain":"general","id":ident,"old":old,"new":new,"property":"amplitude"}
+            yield {"domain":"general","id":ident,"old":old,"new":new,"property":"amplitude","min":lo,"max":hi}
 
 def native_value_equal(a,b):
     if isinstance(a,bool) or isinstance(b,bool):return type(a) is type(b) and a==b
@@ -232,6 +241,42 @@ def geometry_candidates(domain,rows,scope=None):
                 if scope is not None:option["scope"]=scope
                 yield option
 
+def candidate_key(option):
+    return (option.get("domain","hair_bones"),option.get("category"),option.get("scope"),option["id"])
+
+def expand_candidates(options):
+    """Interleave native control targets before trying finer/coarser steps.
+    Original values remain fixed; retained controls are not silently re-edited.
+    No trial may turn an amplitude off or change topology.
+    """
+    buckets={}
+    for o in options:
+        key=candidate_key(o);bucket=buckets.setdefault(key,[])
+        if o not in bucket:bucket.append(o)
+    for bucket in buckets.values():
+        originals=bucket.copy()
+        for factor in (.25,2.5):
+            for o in originals:
+                old,new=o["old"],o["new"]
+                if isinstance(old,bool):continue
+                if isinstance(old,list):
+                    v=[a+(b-a)*factor for a,b in zip(old,new)]
+                    if sum((a-b)**2 for a,b in zip(old,v))>0.01**2+1e-12:continue
+                elif number(old) and number(new):
+                    lo,hi=o.get("min"),o.get("max")
+                    if not number(lo) or not number(hi):continue
+                    v=max(lo,min(hi,old+(new-old)*factor))
+                    if o.get("property")=="amplitude" and v<=0:continue
+                else:continue
+                if native_value_equal(old,v):continue
+                proposed={**o,"new":v,"step_factor":factor}
+                if any(native_value_equal(x["new"],v) for x in bucket):continue
+                bucket.append(proposed)
+    result=[]
+    for i in range(max(map(len,buckets.values()),default=0)):
+        result.extend(bucket[i] for bucket in buckets.values() if i<len(bucket))
+    return result
+
 def candidates(category,rows):
     # VRoid's documented hair bounce controls. Do not change BoneCount or
     # SpringRootRate during correction because they can change topology.
@@ -244,7 +289,7 @@ def candidates(category,rows):
         if not all(number(v) for v in (old,lo,hi)) or not lo<=old<=hi or hi<=lo:continue
         for direction in directions[prop]:
             new=max(lo,min(hi,old+direction*.1*(hi-lo)))
-            if not equal_value(old,new):yield {"category":category,"id":ident,"old":old,"new":new,"property":prop.lower()}
+            if not equal_value(old,new):yield {"category":category,"id":ident,"old":old,"new":new,"property":prop.lower(),"min":lo,"max":hi}
 
 async def bounded_trials(initial,options,apply,measure,restore,record,max_trials=4):
     if quality(initial):return {"status":"not_needed","trials":0}
@@ -307,12 +352,14 @@ def improves(current,trial):
 
 async def cumulative_trials(initial,options,apply,measure,restore,record,max_trials=None,deadline=None):
     if quality(initial):return {"status":"not_needed","trials":0,"options":[]}
-    current=initial;kept=[];attempted=0;committed=False
+    current=initial;kept=[];attempted=0;committed=False;skipped=[]
+    scheduled=options[:max_trials]
     try:
-        for option in options[:max_trials]:
+        for pos,option in enumerate(scheduled):
             if deadline is not None and time.monotonic()>=deadline:
-                return {"status":"budget_exhausted","trials":attempted,"options":[]}
-            if isinstance(option,dict) and any(isinstance(k,dict) and k["id"]==option["id"] and k.get("category")==option.get("category") for k in kept):continue
+                return {"status":"budget_exhausted","trials":attempted,"options":[],"untried":scheduled[pos:]+options[len(scheduled):],"skipped":skipped}
+            if isinstance(option,dict) and any(isinstance(k,dict) and candidate_key(k)==candidate_key(option) for k in kept):
+                skipped.append({"option":option,"reason":"control_already_retained"});continue
             attempted+=1;retain=False
             try:
                 await apply(option)
@@ -325,10 +372,10 @@ async def cumulative_trials(initial,options,apply,measure,restore,record,max_tri
                     current=report
                     if quality(current):
                         committed=True
-                        return {"status":"candidate_accepted","trials":attempted,"options":kept.copy()}
+                        return {"status":"candidate_accepted","trials":attempted,"options":kept.copy(),"untried":scheduled[pos+1:]+options[len(scheduled):],"skipped":skipped}
             finally:
                 if not retain:await restore(option)
-        return {"status":"unresolved","trials":attempted,"options":[]}
+        return {"status":"unresolved","trials":attempted,"options":[],"untried":options[len(scheduled):],"skipped":skipped}
     finally:
         if not committed:
             errors=[]
@@ -416,7 +463,9 @@ async def repair_native_physics(call,root,out,lab,env,version):
             for cat in sorted({g["category"] for g in await hair_geometry(call,token)}):
                 options.extend(candidates(cat,await scoped_parameters(call,token,"hair_bones",category=cat)))
         receipt["initial"]={"collider":initial["spring"].get("collision_status"),"mesh":initial["mesh_intersections"].get("status")}
+        options=expand_candidates(options)
         receipt["candidate_count"]=len(options)
+        receipt["candidate_policy"]={"numeric_step_factors":[1,.25,2.5],"position_limit_m":.01,"motion_rotation_ratio":.5,"motion_tail_ratio":.5,"budget_seconds":900,"ordering":"round_robin_by_exact_control","scope":"Provisional; never claim exhaustive optimization when budget exhausted"}
         result=await cumulative_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record,deadline=time.monotonic()+900)
         receipt["result"]=result;receipt["status"]=result["status"]
         accepted_options=result["options"].copy()

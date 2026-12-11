@@ -28,7 +28,7 @@
 | 07-22 | 髪修正制御 | implemented |
 | 07-23 | 衣装装飾個別修正 | native_unverified |
 | 07-24 | 形状起因交差修正 | partial |
-| 07-25 | 候補取りこぼし | partial |
+| 07-25 | 候補取りこぼし | partial — 全制御ラウンドロビン、複数幅、未試行ログ、時間上限あり |
 | 07-26 | 調整幅と揺れ維持 | partial — displacement + rotation retained; limits still provisional |
 | 07-27 | 完全復旧 | partial |
 | 07-28 | 貫通解消実証 | native_unverified |

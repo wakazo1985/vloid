@@ -75,3 +75,22 @@ test('all positive weighted vertex references retained beyond old 32-vertex cap'
  mesh.geometry.setAttribute('skinWeight',new THREE.Float32BufferAttribute(w,4));
  const r=inspectSkin([mesh]);assert.equal(r.passed,true);assert.equal(r.samples.get(bone).length,n);
 });
+
+test('actual spring solver and collider measurement distinguish an unavoidable overlap from a cleared fixture',async()=>{
+ const run=async(radius)=>{
+  const scene=new THREE.Group(),parent=new THREE.Object3D(),bone=new THREE.Object3D(),tail=new THREE.Object3D();
+  scene.add(parent);parent.add(bone);bone.add(tail);tail.position.y=-.1;
+  const collider=new VRMSpringBoneCollider(new VRMSpringBoneColliderShapeSphere({radius}));
+  bone.add(collider);scene.updateMatrixWorld(true);
+  const manager=new VRMSpringBoneManager();
+  const joint=new VRMSpringBoneJoint(bone,tail,{hitRadius:.01,dragForce:.4,gravityPower:.2,gravityDir:new THREE.Vector3(1,0,0),stiffness:.3},[{colliders:[collider]}]);
+  manager.addJoint(joint);manager.setInitState();
+  const base=parent.quaternion.clone(),h={getNormalizedPose:()=>({}),setNormalizedPose:()=>parent.quaternion.copy(base),getNormalizedBoneNode:n=>n==='head'?parent:null};
+  const vrm={scene,humanoid:h,springBoneManager:manager,update:dt=>{scene.updateMatrixWorld(true);manager.update(dt)}};
+  const parser={json:{extensions:{VRMC_springBone:{springs:[{joints:[{node:0},{node:1}]}]}}},getDependency:async(_,i)=>[bone,tail][i]};
+  return checkSprings(vrm,{parser},1);
+ };
+ const a=await run(.11),b=await run(.05);
+ assert.equal(a.collision_status,'penetration_observed');assert.equal(b.collision_status,'no_penetration_over_1mm_observed');
+ assert.ok(a.joints[0].max_penetration>.01);assert.equal(b.joints[0].drivers.head.frames,240);assert.equal(b.joints[0].motion,'observed');
+});

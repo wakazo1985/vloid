@@ -53,7 +53,7 @@ export async function checkSprings(vrm,gltf,version,onSample=null,allFrames=fals
   const values=[s.hitRadius,s.dragForce,s.gravityPower,s.stiffness,...s.gravityDir.toArray()];
   const valid=finite(values)&&s.hitRadius>=0&&s.dragForce>=0&&s.dragForce<=1&&s.stiffness>=0;
   if(!valid)failures.push('Invalid spring settings: '+i);
-  return {index:i,name:j.bone.name,child:j.child?.name??null,settings:{hit_radius:s.hitRadius,drag:s.dragForce,gravity:s.gravityPower,stiffness:s.stiffness,gravity_dir:s.gravityDir.toArray()},collider_groups:j.colliderGroups.length,settings_valid:valid,max_rotation:0,max_tail_displacement:0,max_final_step:0,finite:true,collision_samples:0,penetrating_samples:0,max_penetration:0,invalid_collision_samples:0,collider_trials:[]};
+  return {index:i,name:j.bone.name,child:j.child?.name??null,settings:{hit_radius:s.hitRadius,drag:s.dragForce,gravity:s.gravityPower,stiffness:s.stiffness,gravity_dir:s.gravityDir.toArray()},collider_groups:j.colliderGroups.length,settings_valid:valid,max_rotation:0,max_tail_displacement:0,max_final_step:0,finite:true,collision_samples:0,penetrating_samples:0,max_penetration:0,invalid_collision_samples:0,collider_trials:[],drivers:{}};
  });
  const original=h.getNormalizedPose();
  const axis=new Vector3(0,0,1),y=new Vector3(0,1,0),v=new Vector3(1,0,0);
@@ -77,6 +77,9 @@ export async function checkSprings(vrm,gltf,version,onSample=null,allFrames=fals
      r.finite&&=finite([...q.toArray(),...point.toArray(),rot,step,dist]);
      r.max_rotation=Math.max(r.max_rotation,rot);
      r.max_tail_displacement=Math.max(r.max_tail_displacement,dist);
+     const d=r.drivers[name]??(r.drivers[name]={max_rotation:0,max_tail_displacement:0,frames:0,max_final_step:0});
+     d.frames++;d.max_rotation=Math.max(d.max_rotation,rot);d.max_tail_displacement=Math.max(d.max_tail_displacement,dist);
+     if(frame>=230)d.max_final_step=Math.max(d.max_final_step,step);
      if(frame>=230)r.max_final_step=Math.max(r.max_final_step,step);
      for(const [index,c] of measureJointColliders(joints[i]).entries()){
       const t=r.collider_trials[index]??(r.collider_trials[index]={index,name:c.name,type:c.type,samples:0,penetrating_samples:0,max_penetration:0,invalid_samples:0});

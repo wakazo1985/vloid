@@ -252,3 +252,21 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         a["spring"]["joints"][0]["max_tail_displacement"]=.04
         b["spring"]["joints"][0]["max_tail_displacement"]=.005
         self.assertFalse(motion_preserved(a,b))
+
+    def test_candidate_round_robin_and_bounded_multiscale_values(self):
+        from physics_repair import expand_candidates
+        a={"category":"HairFront","id":"a","old":.5,"new":.6,"min":0,"max":1,"property":"stiffness"}
+        b={**a,"id":"b"}
+        r=expand_candidates([a,b])
+        self.assertEqual([x["id"] for x in r],["a","b","a","b","a","b"])
+        self.assertAlmostEqual(r[2]["new"],.525);self.assertAlmostEqual(r[4]["new"],.75)
+    async def test_budget_records_untried_candidates(self):
+        import time
+        r=await cumulative_trials(report(False),[1,2],None,None,None,lambda x:None,deadline=time.monotonic()-1)
+        self.assertEqual(r["untried"],[1,2])
+    def test_driver_specific_motion_loss_is_not_hidden_by_other_drivers(self):
+        a,b=report(False),report(True)
+        good={"frames":240,"max_rotation":.2,"max_tail_displacement":.04,"max_final_step":.001}
+        a["spring"]["joints"][0]["drivers"]={"head":good,"spine":good}
+        b["spring"]["joints"][0]["drivers"]={"head":good,"spine":{**good,"max_rotation":.01}}
+        self.assertFalse(motion_preserved(a,b))
