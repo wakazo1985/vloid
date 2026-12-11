@@ -1,4 +1,4 @@
-"""Local photo landmark analysis; no VRoid generator yet."""
+"""Local reference analysis and experimental native avatar generation."""
 import argparse
 import hashlib
 import io
@@ -139,10 +139,14 @@ class Handler(BaseHTTPRequestHandler):
                     job = ROOT/"output"/("avatar-"+uuid.uuid4().hex)
                     job.mkdir()
                     img = job/"input.png"
+                    mode = self.headers.get("X-Vloid-Mode", "photo")
+                    from reference_pipeline import evidence
+                    from seethrough_adapter import run as decompose
                     with Image.open(io.BytesIO(raw)) as im:
                         if im.format not in ("PNG","JPEG","WEBP") or im.width*im.height>25_000_000:
                             raise ValueError("Unsupported image")
-                        ImageOps.exif_transpose(im).convert("RGB").save(img)
+                        ImageOps.exif_transpose(im).convert("RGBA").save(img)
+                    evidence(raw, mode, job, analyze, decompose)
                     with (job/"generation.log").open("wb") as log:
                         result = subprocess.run([str(worker), str(ROOT/"auto_generate.py"),
                                                  "--image",str(img),"--out",str(job)],
