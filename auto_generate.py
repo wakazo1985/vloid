@@ -95,6 +95,16 @@ def server(job=None):
                     record(target,status="ready",pid=proc.pid,model=MODEL,models=[m for m in models if m.get("name")==MODEL or m.get("model")==MODEL])
                 except Exception as exc:
                     record(target,status="metadata_unavailable",**error(exc))
+            if job is not None:
+                from detail_diagnostics import record,error
+                path=Path(job)/"ollama-session.jsonl"
+                try:
+                    for endpoint in ("version","tags"):
+                        with opener.open("http://"+host+"/api/"+endpoint,timeout=10) as response:
+                            data=json.load(response)
+                        record(path,status="metadata",endpoint=endpoint,response=data)
+                except Exception as exc:
+                    record(path,status="metadata_failed",**error(exc))
             yield host,env
         finally:
             proc.terminate()
