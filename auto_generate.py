@@ -168,9 +168,16 @@ async def generate(image, out, host):
             assembly_report=await assemble(toolset.direct_call_tool,stages,out)
             if assembly_report["status"]!="assembly_readback_verified":
                 raise RuntimeError("Native assembly incomplete")
+            from review_fit import correct,detect,proposer as review_proposer
+            source=json.loads((out/"evidence.json").read_text(encoding="utf8"))
+            correction_report=await correct(toolset.direct_call_tool,
+                review_proposer(host,MODEL,out/"reference.png"),
+                lambda image,mode:detect(ROOT,image,mode),source,out,LAB)
+            if correction_report["status"]!="correction_reviewed":
+                raise RuntimeError("Correction review incomplete")
             async with agent:
                 result=await agent.run([
-                "Face/body/eye, hair, clothing and accessory values have already been fitted and read back by stages 05–09 (including texture edits where supported). Preserve them and the current model. Only review and export; do not edit the model or apply presets. Compare native screenshots to the reference. Call save_as and export_vrm with the current model token. Capture full_front, full_side, full_back. The output filename is "+stem+". State any unmatched features.",
+                "Face/body/eye, hair, clothing and accessory values have already been fitted and read back by stages 05–10 (including measured corrections where supported). Preserve them and the current model. Only review and export; do not edit the model or apply presets. Compare native screenshots to the reference. Call save_as and export_vrm with the current model token. Capture full_front, full_side, full_back. The output filename is "+stem+". State any unmatched features.",
                 *prompt],
                 usage_limits=UsageLimits(request_limit=35,tool_calls_limit=70),
                 model_settings={"temperature":0.1,"parallel_tool_calls":False})
