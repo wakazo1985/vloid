@@ -56,8 +56,9 @@ def score(reference,observed,keys=None):
 def detect(root,image,mode):
     py=Path(root)/"runtime/venv/Scripts/python.exe"
     if not py.is_file():raise RuntimeError("Reference detector runtime missing")
-    r=subprocess.run([str(py),str(Path(root)/"review_worker.py"),"--image",str(image),"--mode",mode],cwd=root,capture_output=True,text=True,encoding="utf8",timeout=300)
-    if r.returncode:raise RuntimeError("Review detector failed: "+r.stderr[-1500:])
+    from detail_diagnostics import run_capture
+    r=run_capture(Path(image).parent,"review-worker",[str(py),str(Path(root)/"review_worker.py"),"--image",str(image),"--mode",mode],cwd=root,text=True,encoding="utf8",timeout=300)
+    if r.returncode:raise RuntimeError("Review detector failed: "+"see review-worker logs")
     return json.loads(r.stdout.splitlines()[-1])
 
 def manifest(value):
