@@ -115,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
         page = (ROOT / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN)
         self.send_data(200, page.encode(), "text/html; charset=utf-8")
     def do_POST(self):
-        if (not self.allowed() or self.path != "/analyze"
+        if (not self.allowed() or self.path not in ("/analyze", "/decompose")
                 or self.headers.get("X-Vloid-Token") != TOKEN
                 or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"):
             return self.reply(403, {"error": "Forbidden"})
@@ -126,6 +126,18 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if len(raw) != size:
                 raise ValueError("Incomplete upload")
+            if self.path == "/decompose":
+                from PIL import Image, ImageOps
+                from seethrough_adapter import run
+                with Image.open(io.BytesIO(raw)) as im:
+                    if im.format not in ("PNG", "JPEG", "WEBP") or im.width * im.height > 25_000_000:
+                        raise ValueError("Unsupported image")
+                    job = ROOT/"output"/uuid.uuid4().hex
+                    job.mkdir()
+                    img = job/"input.png"
+                    ImageOps.exif_transpose(im).convert("RGBA").save(img)
+                files = run(img, job)
+                return self.reply(200, {"status":"psd_only","files":files})
             mode = self.headers.get("X-Vloid-Mode", "photo")
             if mode not in ("photo", "anime"):
                 raise ValueError("Invalid mode")
