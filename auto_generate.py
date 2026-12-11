@@ -233,6 +233,7 @@ def main():
     a=p.parse_args()
     if a.check_imports:
         import httpx2
+        import psutil
         from fastmcp.client.transports import StdioTransport
         from pydantic_ai.mcp import MCPToolset
         from pydantic_ai.models.openai import OpenAIChatModel
