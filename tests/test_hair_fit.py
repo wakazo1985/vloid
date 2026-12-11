@@ -35,13 +35,17 @@ class HairTests(unittest.TestCase):
                 if name=="draw_hair_strand":state["drawn"]=True;return {**base,"ok":True,"settled":True,"strand_id":"new"}
                 if name=="list_parameters":return {**base,"domain":"colors","total":1,"next_offset":None,"parameters":[{"id":"colors/Hair/All","editable":True,"value":state["color"]}]}
                 if name=="set_parameters":state["color"]=args["changes"][0]["value"];return {**base,"ok":True,"settled":True}
+                if name=="list_hair_materials":return {**base,"materials":[]}
+                if name=="inspect_hair_materials":return {**base,"membership_complete":True,"materials":[]}
                 if name=="generate_hair_bones":return {**base,"settled":True}
                 if name=="list_hair_bone_groups":return {**base,"groups":[{"id":"b"}]}
                 raise AssertionError(name)
             def propose(kind,context,image=None):
                 return {"shortlist":{"ids":["p"],"note":""},"select":{"id":"p","note":""},
                         "edit":{"scales":[],"draw":[{"anchor_id":"HairFront/s","points":[[0,0,0],[0,.12,0]],"width":.03,"thickness":.02}],"note":""},
-                        "color":{"rgba":[.3,.2,.1,0],"note":""}}[kind]
+                        "color":{"rgba":[.3,.2,.1,0],"note":""},
+                        "detail":{"procedural":[],"clone":[],"new_guides":[],"note":""},
+                        "material":{"assign":[],"colors":[],"note":""}}[kind]
             report=asyncio.run(fit_hair(call,propose,ref,out))
             self.assertEqual(report["status"],"native_hair_values_verified")
             self.assertEqual(report["custom_geometry_edits"],1)
