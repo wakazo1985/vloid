@@ -1,25 +1,9 @@
 """R03 diagnostic helpers: local, correlated logs with binary/secret exclusion."""
 import json,os,re,time,uuid,subprocess,hashlib
 from pathlib import Path
-from contextlib import asynccontextmanager
-from contextvars import ContextVar
-
-JOB_DIR=ContextVar('vloid_job_dir',default=None)
 def job_dir(default=None):
-    return JOB_DIR.get() or (Path(os.environ['VLOID_JOB_DIR']) if 'VLOID_JOB_DIR' in os.environ else default)
+    return Path(os.environ['VLOID_JOB_DIR']) if 'VLOID_JOB_DIR' in os.environ else default
 
-@asynccontextmanager
-async def logged_session(toolset,log):
-    ident=uuid.uuid4().hex
-    record(log,call_id=ident,status='transport_opening')
-    try:
-        async with toolset:
-            record(log,call_id=ident,status='transport_opened')
-            yield
-        record(log,call_id=ident,status='transport_closed')
-    except BaseException as exc:
-        record(log,call_id=ident,status='transport_failed',**error(exc))
-        raise
 from job_diagnostics import utc,atomic_json
 
 SECRET=re.compile(r'(?i)^(authorization|api[-_]?key|access[-_]?token|refresh[-_]?token|password|cookie|secret|image_data|base64|data_uri)$')
