@@ -10,7 +10,7 @@ internal static class Program
     {
         if (args.Contains("--check-package"))
         {
-            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py"}
+            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","ui_jobs.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py"}
                 .All(p=>File.Exists(Path.Combine(AppContext.BaseDirectory,p))) ? 0 : 2;
             return;
         }
@@ -134,7 +134,7 @@ internal sealed class Launcher : Form
         if(!Directory.Exists(selected)){MessageBox.Show(this,"正規VRoid Studioのフォルダを選択してください。");return;}
         var stages=new List<(string Script,string Label)> {("setup.ps1","基本ランタイム")};
         if(anime.Checked){stages.Add(("setup-anime.ps1","イラスト顔解析"));stages.Add(("setup-seethrough.ps1","パーツ分解"));}
-        stages.Add(("setup-vroid.ps1","VRoid連携"));stages.Add(("setup-ai.ps1","ローカルAI"));
+        stages.Add(("setup-vroid.ps1","VRoid連携"));stages.Add(("setup-ai.ps1","ローカルAI・VRM検証ランタイム"));
         busy=true;RefreshButtons();progress.Maximum=stages.Count;progress.Value=0;
         try{
             foreach(var stage in stages){
