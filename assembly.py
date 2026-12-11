@@ -61,7 +61,7 @@ def type_counts(groups):
     from collections import Counter
     return dict(Counter(g["type"] for g in groups))
 
-async def assemble(call,stages,out):
+async def assemble(call,stages,out,on_verified=None):
     out=Path(out)
     report={"status":"incomplete","stages":[],"limitations":["Native group and shape readback, not visual likeness, collision or save/reopen proof. Hair statistics are not exact mesh equivalence."]}
     def persist():save_json(out/"stage09-assembly.json",report)
@@ -103,6 +103,7 @@ async def assemble(call,stages,out):
             save_json(out/("stage09-"+name+"-shape.json"),current_shape)
             entry.update(status="verified",receipt_status=receipt["status"],group_types=counts)
             persist()
+            if on_verified is not None:on_verified(name)
         report.update(status="assembly_readback_verified",active_group_count=len(groups),
                       group_types=type_counts(groups),hair_groups=hair,
                       shape_parameter_counts={k:len(v) for k,v in shape.items()})
