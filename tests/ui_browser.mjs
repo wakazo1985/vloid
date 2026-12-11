@@ -11,6 +11,9 @@ try{
   const u=new URL(route.request().url());
   if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
   assert.equal(route.request().headers()['x-vloid-token'],'fixture');
+  if(u.pathname==='/jobs')return route.fulfill({json:{jobs:[{id:'avatar-test',status:'success',kind:'generate'}]}});
+  if(u.pathname==='/jobs/avatar-test/live')return route.fulfill({json:{text:'fixture live log',bytes:16,truncated:false}});
+  if(u.pathname==='/jobs/avatar-test/diagnostics.zip')return route.fulfill({contentType:'application/zip',body:'fixture zip'});
   if(u.pathname==='/generate'){
    assert.equal(route.request().headers()['x-vloid-vrm-version'],'0');posted=true;
    return route.fulfill({status:202,json:{id:'avatar-test',status:'running'}});
@@ -34,6 +37,8 @@ try{
  const promise=page.waitForEvent('download');
  await page.locator('#outputs button').nth(1).click();
  const download=await promise;assert.equal(download.suggestedFilename(),'avatar-test.vrm');
+ const zip=page.waitForEvent('download');await page.locator('#zip').click();assert.equal((await zip).suggestedFilename(),'diagnostics.zip');
+ assert.match(await page.locator('#live').textContent(),/fixture live log/);
  assert.equal(posted,true);assert.deepEqual(errors,[]);
  console.log('UI browser input, stage polling, format option and download passed');
 }finally{await browser.close()}
