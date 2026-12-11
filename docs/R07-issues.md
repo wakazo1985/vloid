@@ -27,10 +27,10 @@
 | 07-21 | 全フレーム交差 | automated_pass — 両形式720動的フレーム実行確認。生成工程への適用追加 |
 | 07-22 | 髪修正制御 | implemented |
 | 07-23 | 衣装装飾個別修正 | native_unverified |
-| 07-24 | 形状起因交差修正 | partial |
+| 07-24 | 形状起因交差修正 | partial — native hair guide, garment, accessory placement; arbitrary mesh geometry not supported |
 | 07-25 | 候補取りこぼし | partial — 全制御ラウンドロビン、複数幅、未試行ログ、時間上限あり |
 | 07-26 | 調整幅と揺れ維持 | partial — displacement + rotation retained; limits still provisional |
-| 07-27 | 完全復旧 | partial |
+| 07-27 | 完全復旧 | partial — pre-edit CRC/hash checkpoint and recovery reopen; native execution not verified |
 | 07-28 | 貫通解消実証 | native_unverified |
 | 07-29 | 未照合時の合否 | implemented |
 | 07-30 | 時間・タイムアウト | automated_pass — 物理/交差336→1.99秒、449→5.05秒。全720動的フレーム17.23/59.47秒。Windows実機計測はR09 |

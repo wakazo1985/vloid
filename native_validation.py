@@ -48,6 +48,19 @@ async def native_hair_targets(call,token):
     if len({g["scope"] for g in result})!=len(result):raise RuntimeError("Duplicate native hair geometry scope")
     return sorted(result,key=lambda g:g["scope"])
 
+async def hair_guide_controls(call,token,targets):
+    result={}
+    for cat in sorted({g["category"] for g in targets}):
+        nodes=checked(await call("list_hair_nodes",{"category":cat}),token)["nodes"]
+        roots=[n["id"] for n in nodes if n.get("parent") is None]
+        for g in targets:
+            if g["category"]!=cat or roots.count(g["scope"])!=1:continue
+            scope=g["scope"]
+            rows=await scoped_parameters(call,token,"hair",scope,cat)
+            exact=[p for p in rows if p.get("id")=="hair/"+scope+"/guide/Position" and p.get("type")=="vector3" and p.get("units")=="meters" and p.get("editable") is True and p.get("persistent") is not False]
+            if len(exact)==1:result[scope]={"category":cat,"parameters":param_values(exact,"hair_guide")}
+    return result
+
 async def collect(call,token):
     exp=checked(await call("list_expressions",{}),token)["expressions"]
     ids=unique_rows(exp,"id")
@@ -75,8 +88,9 @@ async def collect(call,token):
     accvals={k:param_values(await scoped_parameters(call,token,"accessories",k),"accessories") for k in sorted(acc)}
     groups=await inventory(call,token)
     worn=[{"id":g["id"],"type":g["type"],"removable":g.get("removable") is True} for g in groups if g.get("active_leaf") is True and g["type"] in CLOTHING_TYPES]
+    targets=await native_hair_targets(call,token)
     return {"shape":await snapshot(call,token),"group_counts":type_counts(groups),
-            "hair_targets":await native_hair_targets(call,token),"worn_clothing":sorted(worn,key=lambda g:g["id"]),
+            "hair_targets":targets,"hair_guides":await hair_guide_controls(call,token,targets),"worn_clothing":sorted(worn,key=lambda g:g["id"]),
             "hair":hair,"expressions":expressions,"hair_physics":bones,"accessories":accvals,
             "general":param_values(await list_domain(call,"general",token),"general"),
             "clothing_positions":param_values([p for p in await list_domain(call,"clothing",token) if p.get("id","").endswith("/position") and p.get("type")=="vector3"],"clothing_positions")}

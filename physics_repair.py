@@ -66,6 +66,7 @@ def native_params(state,option):
     if domain=="general":return state["general"]
     if domain=="accessories":return state["accessories"][option["scope"]]
     if domain=="clothing":return state["clothing_positions"]
+    if domain=="hair":return state["hair_guides"][option["scope"]]["parameters"]
     return state["hair_physics"][option["category"]]["parameters"]
 
 # Exact native properties from pinned MCP agent/parameters.js.
@@ -224,13 +225,14 @@ async def probe_worn_targets(targets,baseline,remove,measure,reopen,record):
         rows.append(row);record(row)
     return rows
 
-def geometry_candidates(domain,rows,scope=None):
+def geometry_candidates(domain,rows,scope=None,category=None):
     # Use only upstream exact native part-origin controls with metres. Keep
     # attachment/scale/orientation and all non-target native controls intact.
     for p in rows:
         ident=p.get("id","")
         expected=(f"accessories/{scope}/PartOriginLocalPosition" if domain=="accessories" else None)
         if domain=="accessories" and ident!=expected:continue
+        if domain=="hair" and ident!=f"hair/{scope}/guide/Position":continue
         if domain=="clothing" and (not ident.startswith("clothing/") or not ident.endswith("/position")):continue
         old=p.get("value")
         if p.get("type")!="vector3" or p.get("units")!="meters" or p.get("editable") is not True or p.get("persistent") is False or not isinstance(old,list) or len(old)!=3 or not all(number(x) for x in old):continue
@@ -239,6 +241,7 @@ def geometry_candidates(domain,rows,scope=None):
                 new=old.copy();new[axis]+=direction*.005
                 option={"domain":domain,"id":ident,"old":old.copy(),"new":new,"property":"geometry"}
                 if scope is not None:option["scope"]=scope
+                if category is not None:option["category"]=category
                 yield option
 
 def candidate_key(option):
@@ -424,10 +427,24 @@ async def repair_native_physics(call,root,out,lab,env,version):
         return data
     baseline=await collect(call,token)
     expected=copy.deepcopy(baseline)
+    # A recovery VROID is saved before the first native edit, not after a
+    # failure. A killed worker may not execute Python's finally blocks.
+    async def checkpoint_save(prefix):
+        name=prefix+"-"+uuid.uuid4().hex+".vroid";path=lab/"saves"/name
+        if path.exists() or path.is_symlink():raise RuntimeError("Native checkpoint already exists")
+        saved=payload(await call("save_as",{"expected_model":token,"filename":name}))
+        if saved.get("attached_copy") is not False:raise RuntimeError("Expected dedicated checkpoint")
+        proof=check_file(saved,token,path);proof.update(check_vroid(path))
+        return path,proof
+    recovery_path,recovery_proof=await checkpoint_save("physics-original")
+    receipt["original_recovery_checkpoint"]={**recovery_proof,"path":str(recovery_path)}
+    persist()
+    same(baseline,await collect(call,token),"physics_original_checkpoint")
     async def read_controls(option):
         domain=option.get("domain","hair_bones")
         if domain in ("general","clothing"):return await list_domain(call,domain,token)
         if domain=="accessories":return await scoped_parameters(call,token,domain,scope=option["scope"])
+        if domain=="hair":return await scoped_parameters(call,token,domain,scope=option["scope"],category=option["category"])
         return await scoped_parameters(call,token,"hair_bones",category=option["category"])
     async def write(option,key):
         rows=await read_controls(option)
@@ -439,8 +456,8 @@ async def repair_native_physics(call,root,out,lab,env,version):
             if not native_value_equal(p.get("value"),option["old"]):raise RuntimeError("Stale native physics candidate")
         if not native_value_equal(p.get("value"),value):
             args={"expected_model":token,"domain":option.get("domain","hair_bones"),"changes":[{"id":option["id"],"value":value}]}
-            if args["domain"]=="hair_bones":args["category"]=option["category"]
-            if args["domain"]=="accessories":args["scope"]=option["scope"]
+            if args["domain"] in ("hair_bones","hair"):args["category"]=option["category"]
+            if args["domain"] in ("accessories","hair"):args["scope"]=option["scope"]
             r=payload(await call("set_parameters",args))
             if r.get("model_token")!=token or r.get("ok") is not True or r.get("settled") is not True or {v.get("id") for v in r.get("applied",[])}!={option["id"]}:raise RuntimeError("Physics native write unconfirmed")
         after=await read_controls(option)
@@ -460,6 +477,8 @@ async def repair_native_physics(call,root,out,lab,env,version):
             if baseline.get("clothing_positions"):options.extend(geometry_candidates("clothing",await list_domain(call,"clothing",token)))
             for ident in sorted(baseline.get("accessories",{})):
                 options.extend(geometry_candidates("accessories",await scoped_parameters(call,token,"accessories",scope=ident),ident))
+            for scope,guide in sorted(baseline.get("hair_guides",{}).items()):
+                options.extend(geometry_candidates("hair",await scoped_parameters(call,token,"hair",scope,guide["category"]),scope,guide["category"]))
             for cat in sorted({g["category"] for g in await hair_geometry(call,token)}):
                 options.extend(candidates(cat,await scoped_parameters(call,token,"hair_bones",category=cat)))
         receipt["initial"]={"collider":initial["spring"].get("collision_status"),"mesh":initial["mesh_intersections"].get("status")}
@@ -501,11 +520,8 @@ async def repair_native_physics(call,root,out,lab,env,version):
             targets.append({"kind":"hair_geometry","id":g["scope"],"category":g["category"],"transferable_id":g.get("transferable_id"),"removable":roots[g["category"]].count(g["scope"])==1})
         receipt["worn_targets"]=targets
         if targets:
-            checkpoint="physics-checkpoint-"+uuid.uuid4().hex+".vroid";cp=lab/"saves"/checkpoint
-            if cp.exists() or cp.is_symlink():raise RuntimeError("Native checkpoint already exists")
-            saved=payload(await call("save_as",{"expected_model":token,"filename":checkpoint}))
-            if saved.get("attached_copy") is not False:raise RuntimeError("Expected dedicated checkpoint")
-            proof=check_file(saved,token,cp);proof.update(check_vroid(cp));receipt["checkpoint"]=proof;persist()
+            cp,proof=await checkpoint_save("physics-checkpoint");checkpoint=cp.name
+            receipt["checkpoint"]=proof;persist()
             group_ids={g["id"] for g in worn}
             async def remove(target):
                 await status(call,token)
@@ -552,6 +568,20 @@ async def repair_native_physics(call,root,out,lab,env,version):
         try:same(baseline,await collect(call,token),"physics_failed_transaction_restore")
         except Exception as error:rollback_errors.append({"error":repr(error)})
         receipt["late_failure_rollback"]={"status":"failed" if rollback_errors else "restored","errors":rollback_errors}
-        if rollback_errors:receipt["status"]="recovery_required"
+        if rollback_errors:
+            receipt["status"]="recovery_required"
+            # Do not bypass upstream uncertain/writes_blocked. If reopening
+            # is unavailable, the verified original recovery file remains.
+            try:
+                if digest(recovery_path)!=recovery_proof["sha256"]:raise RuntimeError("Recovery checkpoint hash changed")
+                old=(await status(call))["model_token"]
+                opened=payload(await call("open_character",{"expected_model":old,"filename":recovery_path.name,"discard_unsaved":True}))
+                token=(await status(call))["model_token"]
+                if token==old or opened.get("model_token")!=token:raise RuntimeError("Recovery checkpoint reopen unconfirmed")
+                same(baseline,await collect(call,token),"physics_original_reopened")
+                receipt["checkpoint_recovery"]={"status":"restored","filename":recovery_path.name}
+                receipt["status"]="failed_restored"
+            except Exception as error:
+                receipt["checkpoint_recovery"]={"status":"manual_recovery_required","filename":recovery_path.name,"error":repr(error)}
         raise
     finally:persist()

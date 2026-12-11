@@ -106,7 +106,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         """Run the production orchestration against a native API fixture.
         VRoid and browser execution are mocked, not native acceptance.
         """
-        import copy,json,tempfile
+        import copy,json,tempfile,zipfile
         from pathlib import Path
         from types import SimpleNamespace
         from unittest.mock import patch
@@ -114,14 +114,17 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         from physics_repair import repair_native_physics
         hair_id="hair_bones/t/g/Stiffness"
         amp_id=sorted(GENERAL_AMPLITUDES)[0]
-        for succeeds,with_accessory in ((True,False),(False,False),(False,True)):
-            with self.subTest(succeeds=succeeds,with_accessory=with_accessory),tempfile.TemporaryDirectory() as tmp:
+        for succeeds,with_accessory,with_hair_guide in ((True,False,False),(False,False,False),(False,True,False),(False,False,True)):
+            with self.subTest(succeeds=succeeds,with_accessory=with_accessory,with_hair_guide=with_hair_guide),tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);out=root/"out";out.mkdir();lab=root/"lab";(lab/"saves").mkdir(parents=True)
                 state={"general":{amp_id:50},"hair_physics":{"HairFront":{"groups":["t/g"],"parameters":{hair_id:.5}}},"hair":[{"category":"HairFront","type":"brush","strand_count":1}]}
                 accessory_id="accessories/a/PartOriginLocalPosition"
                 if with_accessory:state["accessories"]={"a":{accessory_id:[0,0,0]}}
+                guide_id="hair/t/g/guide/Position"
+                if with_hair_guide:state["hair_guides"]={"t/g":{"category":"HairFront","parameters":{guide_id:[0,0,0]}}}
                 baseline=copy.deepcopy(state);calls=[]
                 def control(domain):
+                    if domain=="hair":return {"id":guide_id,"value":state["hair_guides"]["t/g"]["parameters"][guide_id],"type":"vector3","units":"meters","editable":True}
                     if domain=="accessories":return {"id":accessory_id,"value":state["accessories"]["a"][accessory_id],"type":"vector3","units":"meters","editable":True}
                     if domain=="general":return {"id":amp_id,"value":state["general"][amp_id],"type":"float","min":0,"max":100,"editable":True}
                     return {"id":hair_id,"value":state["hair_physics"]["HairFront"]["parameters"][hair_id],"type":"float","min":0,"max":1,"editable":True}
@@ -133,8 +136,8 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                     if name=="list_groups":return {**b,"membership_complete":True,"groups":[]}
                     if name=="list_parameters":
                         domain=args["domain"]
-                        self.assertIn(domain,("general","hair_bones","accessories"))
-                        if domain=="hair_bones":self.assertEqual(args["category"],"HairFront")
+                        self.assertIn(domain,("general","hair_bones","accessories","hair"))
+                        if domain in ("hair_bones","hair"):self.assertEqual(args["category"],"HairFront")
                         else:self.assertNotIn("category",args)
                         return {**b,"domain":domain,"scope":args.get("scope"),"total":1,"next_offset":None,"parameters":[control(domain)]}
                     if name=="set_parameters":
@@ -145,9 +148,15 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                             self.assertNotIn("category",args);state["general"][amp_id]=item["value"]
                         elif domain=="accessories":
                             self.assertEqual(args["scope"],"a");state["accessories"]["a"][accessory_id]=item["value"]
+                        elif domain=="hair":
+                            self.assertEqual(args["scope"],"t/g");self.assertEqual(args["category"],"HairFront");state["hair_guides"]["t/g"]["parameters"][guide_id]=item["value"]
                         else:
                             self.assertEqual(args["category"],"HairFront");state["hair_physics"]["HairFront"]["parameters"][hair_id]=item["value"]
                         return {**b,"ok":True,"settled":True,"applied":[item]}
+                    if name=="save_as":
+                        p=lab/"saves"/args["filename"]
+                        with zipfile.ZipFile(p,"w") as z:z.writestr("model",json.dumps(state)*10)
+                        return {**b,"path":str(p),"bytes":p.stat().st_size,"sha256":digest(p),"attached_copy":False}
                     if name=="export_vrm":
                         self.assertEqual(args["version"],1)
                         p=lab/"saves"/args["filename"];p.write_bytes((json.dumps(state)*10).encode())
@@ -173,10 +182,14 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                         with self.assertRaisesRegex(RuntimeError,"unresolved"):await repair_native_physics(call,root,out,lab,{},1)
                         self.assertEqual(state,baseline)
                 writes=[args for name,args in calls if name=="set_parameters"]
-                self.assertEqual({x["domain"] for x in writes},{"general","hair_bones"}|({"accessories"} if with_accessory else set()))
+                self.assertEqual({x["domain"] for x in writes},{"general","hair_bones"}|({"accessories"} if with_accessory else set())|({"hair"} if with_hair_guide else set()))
                 self.assertGreaterEqual(len(writes),4)
                 if succeeds:self.assertEqual(r["hair_mapping"]["status"],"all_hair_controls_observed")
-                self.assertTrue((out/"stage11-physics-trials"/"report.json").is_file())
+                receipt=json.loads((out/"stage11-physics-trials"/"report.json").read_text())
+                self.assertTrue(Path(receipt["original_recovery_checkpoint"]["path"]).is_file())
+                self.assertEqual(digest(receipt["original_recovery_checkpoint"]["path"]),receipt["original_recovery_checkpoint"]["sha256"])
+                self.assertEqual(calls[0][0],"get_status")
+                self.assertLess([n for n,_ in calls].index("save_as"),[n for n,_ in calls].index("set_parameters"))
 
     async def test_native_hair_mapping_records_ambiguity_and_restores_every_probe(self):
         state={"hair_physics":{"HairFront":{"groups":["a","b"],"parameters":{"hair_bones/a/Stiffness":.5,"hair_bones/b/Stiffness":.95}}}}

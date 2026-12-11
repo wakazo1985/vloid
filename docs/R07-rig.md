@@ -69,3 +69,6 @@ Upstream generate_hair_bones may replace existing grouping. Enumerate all nonemp
 
 ## Multi-scale trial scheduling and driver-specific motion
 Interleave every available exact control before deeper steps, try 2.5%/10%/25% (native range) and bounded position steps, preserve positive amplitude and record all untried/skipped options. 900s budget remains explicit; not an exhaustive optimizer. Compare per-driver rotation/displacement/settling as well as global values. Actual three-vrm manager fixture tests impossible configured sphere overlap vs clear sphere configuration; fixture is not native VRoid repair proof. Latest CI required. Previous 892d1d7a CI 48824713512 and 48824713314 passed both formats and OS contracts.
+
+## Native hair geometry and pre-edit recovery
+Exact hair guide local Position control exposed by upstream agent/parameters.js, only unique root scope and metres, bounded position change with native readback/exported mesh evidence. Pre-edit VROID checkpoint validated by CRC and SHA256 before any trial write; keep original for recovery even if process killed. Failed restoration attempts verified checkpoint reopen only when upstream status permits; otherwise record manual recovery, not success. Dynamic contract fixture exercises native hair write scope+category and checkpoint file verification. Native actual repair remains unverified.
