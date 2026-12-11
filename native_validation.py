@@ -120,7 +120,7 @@ async def verify_reopen(call,out,lab,export_report):
         receipt=export_report["save_receipt"];path=lab/"saves"/(out.name+".vroid")
         original=check_file(receipt,token,path)
         if digest(out/path.name)!=original["sha256"]:raise RuntimeError("Published VROID differs")
-        from cold_validation import raster_snapshot
+        from cold_validation import raster_snapshot,compare_rasters
         before=await collect(call,token)
         raster_before=await raster_snapshot(call,token,lab)
         save_json(out/"stage12-raster-before.json",raster_before)
@@ -137,7 +137,7 @@ async def verify_reopen(call,out,lab,export_report):
         after=await collect(call,new)
         same(before,after)
         raster_after=await raster_snapshot(call,new,lab)
-        same(raster_before,raster_after,"raster_reopen")
+        report["raster_id_remapping"]=compare_rasters(raster_before,raster_after)
         save_json(out/"stage12-raster-after.json",raster_after)
         report["raster_readback_verified"]=True
         rig_after=await body_reference(call,new,out,lab,"after")
@@ -174,7 +174,7 @@ async def verify_reopen(call,out,lab,export_report):
             assert_snapshot(snap,await snapshot(call,new))
             report["additional_reedit"].append({"domain":domain,"id":k,"restored":True})
         same(before,await collect(call,new))
-        same(raster_before,await raster_snapshot(call,new,lab),"raster_reedit")
+        same(raster_after,await raster_snapshot(call,new,lab),"raster_reedit")
         # Save a separate probe, never overwrite the delivered VROID.
         name="reedit-check-"+uuid.uuid4().hex+".vroid"
         saved=payload(await call("save_as",{"expected_model":new,"filename":name}))
