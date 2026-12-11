@@ -15,7 +15,7 @@ def read_progress(folder):
 class Jobs:
     def __init__(self,root,lock,analyze):
         self.root=Path(root);self.lock=lock;self.analyze=analyze
-        self.guard=threading.Lock();self.jobs={}
+        self.guard=threading.Lock();self.jobs={};self.active=set()
     def folder(self,ident):return self.root/"output"/ident
     def persist(self,state):
         atomic_json(self.folder(state["id"])/"job-state.json",state)
@@ -30,11 +30,13 @@ class Jobs:
                 ident=folder.name
                 if folder.is_symlink() or not folder.is_dir() or not re.fullmatch(r"avatar-[0-9a-f]{32}",ident):continue
                 path=folder/"job-state.json"
-                if not path.exists():continue
                 try:
+                    if not path.exists():raise ValueError("永続状態がありません（旧版または書込中断）")
                     if path.is_symlink():raise ValueError("Symlink state")
                     state=json.loads(path.read_text(encoding="utf8"))
                     if not isinstance(state,dict) or state.get("schema")!=1 or state.get("id")!=ident or state.get("status") not in TERMINAL|{"running"} or state.get("stage") not in dict(STAGES) or not isinstance(state.get("completed"),list):raise ValueError("Invalid persisted job state")
+                    stages=[k for k,_ in STAGES]
+                    if state["completed"]!=stages[:len(state["completed"])] or (state["status"]=="success" and (state["stage"]!="12" or state["completed"]!=stages)):raise ValueError("Invalid saved stage completion")
                     if state["status"]=="running":
                         try:state.update(read_progress(folder))
                         except (OSError,ValueError,KeyError):pass
@@ -64,12 +66,14 @@ class Jobs:
             append_log(folder/"generation.log","受付完了・画像解析開始前")
             worker=self.root/"runtime/ai-venv/Scripts/python.exe"
             if not worker.is_file():raise RuntimeError("GUIでセットアップを実行してください")
+            with self.guard:self.active.add(ident)
             threading.Thread(target=self.run,args=(ident,folder,worker,raw,mode,version),daemon=True).start()
             return ident
         except Exception as exc:
             if ident in self.jobs:
                 self.finish_failure(ident,exc)
-            self.lock.release()
+            with self.guard:
+                self.lock.release();self.active.discard(ident)
             raise
     def update(self,ident,**fields):
         with self.guard:
@@ -131,11 +135,14 @@ class Jobs:
             self.record(ident,"12","verified")
             self.update(ident,status="success",stage="12",completed=[k for k,_ in STAGES],ended_at=utc(),returncode=p.returncode)
         except Exception as exc:self.finish_failure(ident,exc)
-        finally:self.lock.release()
+        finally:
+            with self.guard:
+                self.lock.release();self.active.discard(ident)
     def get(self,ident):
         with self.guard:
             if ident not in self.jobs:raise KeyError("Unknown job")
             state=dict(self.jobs[ident])
+            if ident in self.active and state["status"] in TERMINAL:state["status"]="running"
         folder=self.folder(ident)
         if state["status"]=="running":
             try:state.update(read_progress(folder))
