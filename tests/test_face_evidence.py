@@ -9,7 +9,7 @@ class FaceEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out=Path(d);folder=out/"stage12-face-evidence";folder.mkdir()
             files=[]
-            for name in ("neutral","neutral-restored","aa"):
+            for name in ("neutral","neutral-repeat","neutral-restored","aa"):
                 p=folder/(name+".png");Image.new("RGB",(512,512),"red").save(p)
                 files.append({"name":name,"path":"stage12-face-evidence/"+p.name,"sha256":digest(p),"bytes":p.stat().st_size})
             r={"facial":{"required":["aa"]},"face_render":{"status":"captured","files":files}}
@@ -21,7 +21,7 @@ class FaceEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out=Path(d);folder=out/"stage12-face-evidence";folder.mkdir()
             files=[]
-            for name in ("neutral","neutral-restored"):
+            for name in ("neutral","neutral-repeat","neutral-restored"):
                 p=folder/(name+".png");Image.new("RGB",(32,32)).save(p)
                 files.append({"name":name,"path":"stage12-face-evidence/"+p.name,"sha256":digest(p),"bytes":p.stat().st_size})
             with self.assertRaisesRegex(RuntimeError,"Invalid face evidence"):verify_face_evidence(out,{"facial":{"required":[]},"face_render":{"status":"captured","files":files}})
