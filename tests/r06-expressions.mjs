@@ -33,7 +33,8 @@ test('VRM1 facial motions, binary threshold, mixed override and gaze',()=>{
  const f=fixture();const r=f.run();
  assert.equal(r.passed,true,JSON.stringify(r));
  assert.equal(r.required.length,13);assert.equal(r.mixed.length,10);
- assert.equal(r.look_at.trials.length,4);
+ assert.equal(r.look_at.trials.length,4);assert.equal(r.look_at.mixed.length,10);
+ assert.equal(r.look_at.mixed.find(t=>t.emotion==='happy'&&t.weight===.5).multiplier,0);
  const happy=r.mixed.find(t=>t.emotion==='happy'&&t.weight===.5);
  assert.equal(happy.mouth_multiplier,.5);assert.equal(happy.blink_multiplier,0);
  assert.ok(f.mesh.morphTargetInfluences.every(x=>x===0));
@@ -48,6 +49,11 @@ test('same left/right blink fails',()=>assert.equal(fixture({sharedBlink:true}).
 test('nonzero weight without geometry fails',()=>{const f=fixture();f.mesh.geometry.morphAttributes.position[names.indexOf('aa')].array.fill(0);assert.equal(f.run().passed,false);});
 test('different indices with identical geometry fail',()=>{const f=fixture();f.mesh.geometry.morphAttributes.position[names.indexOf('blinkRight')]=f.mesh.geometry.morphAttributes.position[names.indexOf('blinkLeft')];assert.equal(f.run().passed,false);});
 test('missing eye direction fails',()=>assert.equal(fixture({omit:['lookUp']}).run().passed,false));
+test('incorrect mixed gaze suppression fails',()=>{
+ const f=fixture();const update=f.vrm.update;
+ f.vrm.update=dt=>{update(dt);if(f.vrm.expressionManager.getValue('happy')===.5&&f.vrm.expressionManager.getValue('lookLeft')>0)f.mesh.morphTargetInfluences[names.indexOf('lookLeft')]=.5;};
+ assert.equal(f.run().passed,false);
+});
 test('actual nonrestoring or incorrect blend response fails',()=>{
  const f=fixture();const update=f.vrm.update;
  f.vrm.update=dt=>{update(dt);if(f.vrm.expressionManager.getValue('aa')===1&&f.vrm.expressionManager.getValue('happy')===.5)f.mesh.morphTargetInfluences[0]=1;};
