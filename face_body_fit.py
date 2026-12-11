@@ -112,8 +112,8 @@ def request_image_json(host,model,image,schema,instructions,message):
                                   headers={"Content-Type":"application/json"})
     import time,uuid
     from urllib.error import HTTPError
-    from detail_diagnostics import record,error
-    log=Path(image).parent/"ai-calls.jsonl";ident=uuid.uuid4().hex;started=time.monotonic()
+    from detail_diagnostics import record,error,job_dir
+    log=job_dir(Path(image).parent)/"ai-calls.jsonl";ident=uuid.uuid4().hex;started=time.monotonic()
     record(log,call_id=ident,status="sent",model=model,options=req["options"],schema=schema,message=message,instructions=instructions)
     try:
         with opener.open(request,timeout=600) as response:
@@ -123,10 +123,10 @@ def request_image_json(host,model,image,schema,instructions,message):
         if result.get("error") or result.get("done") is not True or result.get("done_reason") not in (None,"stop"):
             raise RuntimeError("Incomplete local fit response")
         parsed=json.loads(result["message"]["content"])
-        record(log,call_id=ident,status="parsed",result=parsed,seconds=time.monotonic()-started)
+        record(log,call_id=ident,status="parsed",result=parsed,seconds=time.monotonic()-started,usage={k:result.get(k) for k in ("total_duration","load_duration","prompt_eval_count","prompt_eval_duration","eval_count","eval_duration")})
         return parsed
     except HTTPError as exc:
-        record(log,call_id=ident,status="http_error",http_status=exc.code,body=exc.read().decode("utf8",errors="replace"),**error(exc))
+        record(log,call_id=ident,status="http_error",http_status=exc.code,body=exc.read().decode("utf8",errors="replace"),seconds=time.monotonic()-started,**error(exc))
         raise
     except Exception as exc:
         record(log,call_id=ident,status="failed",seconds=time.monotonic()-started,**error(exc))
