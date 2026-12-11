@@ -1,0 +1,35 @@
+name: Windows GUI package
+on:
+  push:
+    paths:
+      - 'launcher/**'
+      - '*.py'
+      - '*.ps1'
+      - '*.html'
+      - 'requirements.txt'
+      - '.github/workflows/windows-gui.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build portable GUI executable
+        shell: pwsh
+        run: dotnet publish launcher/VLOID.csproj -c Release -o dist/VLOID
+      - name: Assemble package
+        shell: pwsh
+        run: |
+          Copy-Item -Path *.py,*.ps1,index.html,requirements.txt,README.md -Destination dist/VLOID
+          Copy-Item -Path docs -Destination dist/VLOID/docs -Recurse
+          $exe = (Resolve-Path dist/VLOID/VLOID.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--check-package' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Package smoke check failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VLOID-Windows-x64
+          path: dist/VLOID/
+          if-no-files-found: error
