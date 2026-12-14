@@ -16,9 +16,10 @@ def exact_runs(workflow_id,name,sha):
     r=gate.api("/actions/workflows/"+str(workflow_id)+"/runs?head_sha="+sha+"&per_page=20")
     return [x for x in r.get("workflow_runs",[]) if x.get("head_sha")==sha and x.get("workflow_id")==workflow_id and x.get("name")==name and x.get("event") in ("push","workflow_dispatch")]
 
-def plan(sha,checks,lookup=exact_runs,read=gate.git_text):
+def plan(sha,checks,lookup=exact_runs,read=None):
     """Only missing jobs can be repaired automatically by scheduling tests.
     A failed product check is never cleared by retrying unchanged code."""
+    read=read or gate.git_text
     tasks={}
     for x in checks:
         if x["status"]!="unverified" or not x["item"].startswith("CURRENT-"):continue
@@ -55,7 +56,7 @@ def run(branch,folder,*,audit=gate.run,lookup=exact_runs,dispatch=post_dispatch,
     sha=gate.git_ref("HEAD")
     started=clock()
     record={"schema":1,"sha":sha,"branch":branch,"state":"incomplete","attempt":0,"dispatched":[],"errors":[]}
-    sent=set()
+    sent={}
     persist(folder,record)
     try:
         while True:
@@ -74,13 +75,13 @@ def run(branch,folder,*,audit=gate.run,lookup=exact_runs,dispatch=post_dispatch,
                 elif wid not in sent:
                     if head(branch)!=sha:raise RuntimeError("Ref changed before dispatch")
                     # Durable record before and after dispatch; one submission per workflow per invocation.
-                    sent.add(wid)
+                    sent[wid]=clock()
                     entry={"workflow_id":wid,"name":task["name"],"status":"submitting"}
                     record["dispatched"].append(entry);persist(folder,record)
                     dispatch(wid,branch)
                     entry["status"]="submitted";persist(folder,record)
                     pending=True
-                elif clock()-started<90:pending=True
+                elif clock()-sent[wid]<90:pending=True
             if not pending or clock()-started>=deadline_seconds:
                 record["state"]="repair_required";persist(folder,record);return 2
             record["state"]="retesting";persist(folder,record)
