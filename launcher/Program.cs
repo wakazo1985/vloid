@@ -33,7 +33,7 @@ internal static class Program
         }
         if (args.Contains("--check-package"))
         {
-            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","vrm-expression-check.mjs","vrm-rig-check.mjs","vrm-spring-check.mjs","vrm-mesh-check.mjs","vrm-streaming-check.mjs","streaming_validation.py","physics_repair.py","face_landmark_validation.py","process_identity.py","ui_jobs.py","job_diagnostics.py","owned_process.py","analysis_task.py","diagnostic_export.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py","tests/roadmap14_acceptance.py"}
+            Environment.ExitCode = new[]{"app.py","index.html","setup.ps1","setup-vroid.ps1","setup-ai.ps1","setup-vrm-check.ps1","vrm-runtime-check.mjs","vrm-expression-check.mjs","vrm-rig-check.mjs","vrm-spring-check.mjs","vrm-mesh-check.mjs","vrm-streaming-check.mjs","streaming_validation.py","r09_streaming_record.py","physics_repair.py","face_landmark_validation.py","process_identity.py","ui_jobs.py","job_diagnostics.py","owned_process.py","analysis_task.py","diagnostic_export.py","native_validation.py","cold_validation.py","runtime_validation.py","setup-anime.ps1","setup-seethrough.ps1","tests/roadmap02_hardware.py","tests/roadmap14_acceptance.py"}
                 .All(p=>File.Exists(Path.Combine(AppContext.BaseDirectory,p))) ? 0 : 2;
             return;
         }
@@ -56,6 +56,7 @@ internal sealed class Launcher : Form
     private readonly Button stop = new(){Text="停止",AutoSize=true,Enabled=false};
     private readonly Button diagnostics = new(){Text="実機診断（工程02）",AutoSize=true};
     private readonly Button acceptance = new(){Text="総合検証（工程14）",AutoSize=true};
+    private readonly Button streamingRecord = new(){Text="配信検証記録（R09）",AutoSize=true};
     private readonly Button output = new(){Text="出力フォルダ",AutoSize=true};
     private readonly Button logs = new(){Text="ログフォルダ",AutoSize=true};
     private readonly CheckBox anime = new(){Text="イラスト解析もセットアップ（CUDA対応GPU）",Checked=true,AutoSize=true};
@@ -90,7 +91,7 @@ internal sealed class Launcher : Form
         layout.Controls.Add(picker,0,2);
         layout.Controls.Add(anime,0,3);
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true};
-        buttons.Controls.AddRange(new Control[]{setup,start,stop,diagnostics,acceptance,output,logs});
+        buttons.Controls.AddRange(new Control[]{setup,start,stop,diagnostics,acceptance,streamingRecord,output,logs});
         layout.Controls.Add(buttons,0,4);
         layout.Controls.Add(progress,0,5);
         var notices=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};
@@ -103,6 +104,7 @@ internal sealed class Launcher : Form
         stop.Click+=(_,_)=>StopApp();
         diagnostics.Click+=async(_,_)=>await DiagnosticsAsync();
         acceptance.Click+=async(_,_)=>await AcceptanceAsync();
+        streamingRecord.Click+=async(_,_)=>await StreamingRecordAsync();
         output.Click+=(_,_)=>OpenFolder("output");
         logs.Click+=(_,_)=>OpenFolder("logs");
         FormClosing+=(_,e)=>{
@@ -124,6 +126,7 @@ internal sealed class Launcher : Form
         stop.Enabled=Running;
         diagnostics.Enabled=!busy&&!Running&&File.Exists(Local(@"runtime\venv\Scripts\python.exe"));
         acceptance.Enabled=diagnostics.Enabled;
+        streamingRecord.Enabled=diagnostics.Enabled;
         choose.Enabled=source.Enabled=anime.Enabled=!busy&&!Running;
     }
     private void Append(string text)
@@ -240,6 +243,32 @@ internal sealed class Launcher : Form
             Append(status.Text);
             OpenFolder("output");
         }catch(Exception ex){status.Text="総合検証失敗";Append(ex.ToString());}
+        finally{busy=false;RefreshButtons();}
+    }
+    private async Task StreamingRecordAsync()
+    {
+        if(busy||Running)return;
+        using var dialog=new FolderBrowserDialog{Description="生成済みVRMのジョブフォルダを選択",SelectedPath=Local("output")};
+        if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+        var folder=Path.GetFullPath(dialog.SelectedPath);
+        if(!string.Equals(Path.GetDirectoryName(folder),Path.GetFullPath(Local("output")),StringComparison.OrdinalIgnoreCase)){
+            MessageBox.Show(this,"output直下の生成ジョブを選択してください。");return;
+        }
+        var record=Path.Combine(folder,"r09-streaming-record.json");
+        var create=!File.Exists(record);
+        busy=true;RefreshButtons();
+        try{
+            using var p=Launch(Info(Local(@"runtime\venv\Scripts\python.exe"),new[]{Local("r09_streaming_record.py"),folder,create?"create":"verify"}));
+            await p.WaitForExitAsync();
+            if(create && p.ExitCode==0){
+                status.Text="R09記録用テンプレートを作成（未測定）";
+                Process.Start(new ProcessStartInfo(record){UseShellExecute=true});
+            }else{
+                status.Text=p.ExitCode==0?"記録の必須項目・ファイル照合完了（実機の自動合格ではありません）":"記録不足または照合エラー（ログを確認）";
+                if(File.Exists(record))Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});
+            }
+            Append(status.Text);
+        }catch(Exception ex){status.Text="配信検証記録エラー";Append(ex.ToString());}
         finally{busy=false;RefreshButtons();}
     }
     private async Task StartAsync()

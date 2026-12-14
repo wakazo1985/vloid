@@ -49,6 +49,8 @@ def assess(folder,state):
     runtime=read(folder/"stage12-vrm-runtime.json")
     if runtime.get("passed") is not True:raise RuntimeError("External runtime did not pass")
     r["runtime"]={k:runtime.get(k) for k in ("passed","expression_morph_observed","raw_arm_rotation","spring_joints","spring_motion_observed")}
+    r["streaming_render"]=runtime.get("streaming_acceptance",{"status":"legacy_unmeasured"})
+    r["external_streaming_acceptance"]="R09_unverified"
     r["files"]=read(folder/"stage11-export.json")["files"]
     r["pipeline_status"]="verified"
     r["unmeasured"]=[f"{key}/{name}" for key in ("shape_review","appearance_review","raster_review") for name,val in r[key].get("final_errors",{}).items() if val is None]

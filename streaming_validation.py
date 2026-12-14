@@ -1,5 +1,6 @@
 """R08 validate recorded actual rendering; distinguish from R09 streaming acceptance."""
-import hashlib,math
+import hashlib,math,io
+from PIL import Image
 from pathlib import Path
 
 VIEWS=("front","right","back","left","chroma-green")
@@ -34,6 +35,19 @@ def verify_streaming_evidence(out,report,version):
             raise RuntimeError("Invalid streaming measurement")
         if v["clear"]+v["visible"]!=width*height or v["opaque"]+v["partial"]!=v["visible"] or not v["draw_calls"] or not v["triangles"]:
             raise RuntimeError("Incomplete streaming pixels or empty render")
+        # Re-decode and count the actual PNG pixels; a forged report or
+        # header-only image cannot substitute for rendered evidence.
+        try:
+            with Image.open(io.BytesIO(data)) as png:
+                if png.format!="PNG":raise ValueError("Expected PNG")
+                rgba=png.convert("RGBA")
+                histogram=rgba.getchannel("A").histogram()
+                actual_clear,actual_opaque=histogram[0],histogram[255]
+                actual_green=sum(n for n,p in rgba.getcolors(width*height) if p==(0,255,0,255))
+        except Exception as exc:
+            raise RuntimeError("Invalid streaming evidence image") from exc
+        if (actual_clear,actual_opaque,actual_green)!=(v["clear"],v["opaque"],v["green"]):
+            raise RuntimeError("Streaming report pixels do not match PNG")
         if name=="chroma-green":
             if v.get("background")!="green" or v["clear"] or not 0<v["green"]<width*height:
                 raise RuntimeError("Chroma key render failed")

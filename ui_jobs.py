@@ -121,6 +121,13 @@ class Jobs:
             with p.open("rb") as stream:sha=hashlib.file_digest(stream,"sha256").hexdigest()
             if sha!=receipts[p.name]["sha256"] or p.stat().st_size!=receipts[p.name]["bytes"]:raise RuntimeError("出力ファイルの整合性が確認できません")
             if ext==".vrm" and runtime.get("sha256")!=sha:raise RuntimeError("VRM検証対象が一致しません")
+        # Legacy outputs remain historical; only R08 reports can carry the
+        # new render claim. New production jobs require it in runtime_validation.
+        if "streaming_render" in runtime or "streaming_acceptance" in runtime:
+            from streaming_validation import verify_streaming_evidence
+            if runtime.get("streaming_acceptance",{}).get("status")!="observed":
+                raise RuntimeError("配信描画検証未完了")
+            verify_streaming_evidence(folder,runtime,export["vrm_version_requested"])
     def cancel(self,ident):
         with self.guard:
             if ident not in self.jobs:raise KeyError("Unknown job")
