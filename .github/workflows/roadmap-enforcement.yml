@@ -2,6 +2,8 @@ name: Roadmap enforcement
 on:
   push:
   pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       stage:
@@ -20,7 +22,29 @@ permissions:
   contents: read
   actions: read
 jobs:
+  trusted-scope:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Inspect candidate as Git data, never execute candidate code
+        env:
+          CANDIDATE: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git fetch origin "refs/pull/$PR_NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+          python roadmap_gate.py scope --ref "$CANDIDATE"
+          git diff --exit-code HEAD "$CANDIDATE" -- roadmap_gate.py tests/test_roadmap_gate.py .github/workflows/roadmap-enforcement.yml
   scope-integrity:
+    if: github.event_name != 'pull_request_target'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
