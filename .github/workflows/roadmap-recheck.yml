@@ -1,0 +1,35 @@
+name: Roadmap automatic recheck
+on:
+  push:
+    branches: [main, roadmap-recheck-controller, r09-preflight-verification]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: roadmap-recheck-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  recheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python roadmap_gate.py scope
+      - run: python -m unittest discover -s tests -p 'test_roadmap_recheck.py' -v
+      - name: Dispatch missing checks and re-evaluate until pass or repair required
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python roadmap_recheck.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roadmap-recheck-evidence
+          path: roadmap-recheck-evidence/
+          if-no-files-found: warn
