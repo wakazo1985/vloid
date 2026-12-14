@@ -42,7 +42,7 @@ jobs:
           git fetch origin "refs/pull/$PR_NUMBER/head"
           test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
           python roadmap_gate.py scope --ref "$CANDIDATE"
-          git diff --exit-code HEAD "$CANDIDATE" -- roadmap_gate.py tests/test_roadmap_gate.py .github/workflows/roadmap-enforcement.yml
+          git diff --exit-code HEAD "$CANDIDATE" -- roadmap_gate.py roadmap_runtime_evidence.py tests/test_roadmap_gate.py tests/test_roadmap_runtime_evidence.py .github/workflows/roadmap-enforcement.yml
   scope-integrity:
     if: github.event_name != 'pull_request_target'
     runs-on: ubuntu-24.04
@@ -55,6 +55,7 @@ jobs:
           python-version: '3.11'
       - run: python roadmap_gate.py scope
       - run: python -m unittest discover -s tests -p 'test_roadmap_gate.py' -v
+      - run: python -m unittest discover -s tests -p 'test_roadmap_runtime_evidence.py' -v
   completion-gate:
     runs-on: ubuntu-24.04
     needs: scope-integrity

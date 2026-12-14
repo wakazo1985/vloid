@@ -140,6 +140,12 @@ def evaluate(phases,locked,check_run=verified_run,research=None,current=None):
         ("package","Real target machine portable GUI setup, restart and offline operation"),
         ("release","Acceptance-linked ZIP, version, hashes and release metadata"),
     ):add("R10",item,"unverified",detail+"; final acceptance evidence not available")
+    if current is not None:
+        from roadmap_runtime_evidence import current_evidence
+        observed=current_evidence(current)
+        for row in out:
+            if row["item"] in observed:
+                row["status"],row["detail"]=observed[row["item"]]
     return out
 def decision(rows,target,action):
     if target not in PHASES or action not in ("complete","advance"):raise ValueError("Invalid phase/action")
