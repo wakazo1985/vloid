@@ -172,6 +172,9 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                     j=r["spring"]["joints"][0]
                     j["settings"]["drag"]=.5 if g else .4
                     j.update(max_penetration=.003*faults,penetrating_samples=faults,collision_samples=10)
+                    # Match the real loader: mapping has no rig or collision results.
+                    if argv[-1]=="mapping":
+                        r={"passed":True,"sha256":r["sha256"],"mode":"mapping","spring":{"joints":[{"index":j["index"],"name":j["name"],"child":j.get("child"),"settings":j["settings"]}]}}
                     dest.write_text(json.dumps(r),encoding="utf8")
                     return SimpleNamespace(returncode=0)
                 with patch("physics_repair.collect",collect),patch("physics_repair.subprocess.run",run):
@@ -184,7 +187,12 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                 writes=[args for name,args in calls if name=="set_parameters"]
                 self.assertEqual({x["domain"] for x in writes},{"general","hair_bones"}|({"accessories"} if with_accessory else set())|({"hair"} if with_hair_guide else set()))
                 self.assertGreaterEqual(len(writes),4)
-                if succeeds:self.assertEqual(r["hair_mapping"]["status"],"all_hair_controls_observed")
+                if succeeds:
+                    self.assertEqual(r["hair_mapping"]["status"],"all_hair_controls_observed")
+                    modes={x["trial"]:x["mode"] for x in r["trial_timings"]}
+                    self.assertEqual(modes["final-physics-baseline"],"physics-full")
+                    self.assertEqual(modes["map-1"],"mapping")
+                    self.assertEqual(modes["restore-1"],"mapping")
                 receipt=json.loads((out/"stage11-physics-trials"/"report.json").read_text())
                 self.assertTrue(Path(receipt["original_recovery_checkpoint"]["path"]).is_file())
                 self.assertEqual(digest(receipt["original_recovery_checkpoint"]["path"]),receipt["original_recovery_checkpoint"]["sha256"])
@@ -382,6 +390,8 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                         j.update(name=j["key"],child=None)
                         r["spring"]["joints"].append({**copy.deepcopy(template),"index":j["index"],"name":j["name"],"child":None,"settings":{"stiffness":state["stiffness"] if j["key"]=="hair-j" else .5,"drag":.4}})
                     r["export_inventory"]={"joints":joints,"meshes":meshes}
+                    if argv[-1]=="mapping":
+                        r={"passed":True,"sha256":r["sha256"],"mode":"mapping","export_inventory":r["export_inventory"],"spring":{"joints":[{k:j[k] for k in ("index","name","child","settings")} for j in r["spring"]["joints"]]}}
                     dest.write_text(json.dumps(r),encoding="utf8");return SimpleNamespace(returncode=0)
                 with patch("physics_repair.collect",collect),patch("physics_repair.subprocess.run",run):
                     if fail:
@@ -395,6 +405,9 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(rows["hair_geometry"]["status"],"observed_removed_target")
                         self.assertTrue(all(x["restored_export_verified"] for x in rows.values()))
                         self.assertEqual(session["counter"],3)
+                        modes={x["trial"]:x["mode"] for x in r["trial_timings"]}
+                        self.assertEqual(modes["final-physics-baseline"],"physics-full")
+                        self.assertTrue(all(mode=="mapping" for trial,mode in modes.items() if isinstance(trial,str) and trial.startswith(("map-","restore-","item-"))))
                 self.assertEqual(state,base)
                 self.assertIn("open_character",[n for n,_ in calls])
                 if not fail:

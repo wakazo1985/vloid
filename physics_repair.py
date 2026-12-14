@@ -513,7 +513,10 @@ async def repair_native_physics(call,root,out,lab,env,version):
         # Map each hair group against the final accepted native state, even when
         # the initial model required no correction. Probe values must be current.
         final_state=await collect(call,token)
-        final_report=await measure("mapping-baseline")
+        # Mapping mode intentionally omits rig, collision and motion evidence.
+        # Repeat the full physics measurement before using its inventory for
+        # isolated mapping probes; a mapping-only report must never pass quality.
+        final_report=await measure("final-physics-baseline")
         if not quality(final_report):raise RuntimeError("Final native physics export failed repeat validation")
         if "export_inventory" in final_report:receipt["final_export_signature"]=physics_export_signature(final_report)
         persist()
