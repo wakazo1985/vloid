@@ -435,3 +435,25 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         a["mesh_intersections"]["self_intersections"]=[row]
         b["mesh_intersections"]["self_intersections"]=[{**row,"proper_crossing_samples":1}]
         self.assertFalse(improves(a,b))
+
+    async def test_retained_control_can_be_refined_and_rolled_back_in_order(self):
+        for succeeds in (True,False):
+            state={"value":.5};records=[];writes=[]
+            opt={"category":"HairFront","id":"hair_bones/a/Stiffness","property":"stiffness","old":.5,"new":.6,"min":0,"max":1}
+            def measured():
+                v=state["value"];faults=2 if v==.5 else 1 if v==.6 else 0 if succeeds else 1
+                r=report(faults==0,stiffness=v)
+                r["spring"]["joints"][0].update(max_penetration=.003*faults,penetrating_samples=faults,collision_samples=10)
+                return r
+            async def apply(o):
+                self.assertEqual(state["value"],o["old"]);state["value"]=o["new"];writes.append(("apply",o["old"],o["new"]))
+            async def restore(o):
+                self.assertEqual(state["value"],o["new"]);state["value"]=o["old"];writes.append(("restore",o["new"],o["old"]))
+            async def measure(i):return measured()
+            r=await cumulative_trials(measured(),[opt,{**opt,"new":.75}],apply,measure,restore,records.append)
+            self.assertEqual(r["status"],"candidate_accepted" if succeeds else "unresolved")
+            self.assertEqual(r["trials"],2);self.assertEqual(records[1]["option"]["old"],.6)
+            if succeeds:
+                self.assertEqual(state["value"],.75);self.assertEqual([x["old"] for x in r["options"]],[.5,.6])
+            else:
+                self.assertEqual(state["value"],.5);self.assertEqual(writes[-2:],[("restore",.75,.6),("restore",.6,.5)])

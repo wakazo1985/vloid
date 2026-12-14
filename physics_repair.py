@@ -266,7 +266,8 @@ def candidate_key(option):
 
 def expand_candidates(options):
     """Interleave native control targets before trying finer/coarser steps.
-    Original values remain fixed; retained controls are not silently re-edited.
+    Candidate targets are absolute values relative to the original state.
+    Subsequent trials rebase the reversible old value on the retained state.
     No trial may turn an amplitude off or change topology.
     """
     buckets={}
@@ -378,8 +379,14 @@ async def cumulative_trials(initial,options,apply,measure,restore,record,max_tri
         for pos,option in enumerate(scheduled):
             if deadline is not None and time.monotonic()>=deadline:
                 return {"status":"budget_exhausted","trials":attempted,"options":[],"untried":scheduled[pos:]+options[len(scheduled):],"skipped":skipped}
-            if isinstance(option,dict) and any(isinstance(k,dict) and candidate_key(k)==candidate_key(option) for k in kept):
-                skipped.append({"option":option,"reason":"control_already_retained"});continue
+            if isinstance(option,dict):
+                previous=next((k for k in reversed(kept) if isinstance(k,dict) and candidate_key(k)==candidate_key(option)),None)
+                if previous is not None:
+                    if native_value_equal(previous["new"],option["new"]):
+                        skipped.append({"option":option,"reason":"already_at_candidate_value"});continue
+                    # Keep the scheduled target absolute; only rebase the old
+                    # value for readback, rollback and the ordered receipt.
+                    option={**option,"old":copy.deepcopy(previous["new"])}
             attempted+=1;retain=False
             try:
                 await apply(option)
@@ -503,7 +510,7 @@ async def repair_native_physics(call,root,out,lab,env,version):
         receipt["initial"]={"collider":initial["spring"].get("collision_status"),"mesh":initial["mesh_intersections"].get("status")}
         options=expand_candidates(options)
         receipt["candidate_count"]=len(options)
-        receipt["candidate_policy"]={"numeric_step_factors":[1,.25,2.5],"position_limit_m":.01,"motion_rotation_ratio":.5,"motion_tail_ratio":.5,"budget_seconds":900,"ordering":"round_robin_by_exact_control","scope":"Provisional; never claim exhaustive optimization when budget exhausted"}
+        receipt["candidate_policy"]={"numeric_step_factors":[1,.25,2.5],"position_limit_m":.01,"motion_rotation_ratio":.5,"motion_tail_ratio":.5,"budget_seconds":900,"ordering":"round_robin_by_exact_control","revisit_retained_controls":True,"budget_scope":"Admission cutoff before each trial; an in-flight native operation and required rollback may exceed it","scope":"Provisional; never claim exhaustive optimization when budget exhausted"}
         result=await cumulative_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record,deadline=time.monotonic()+900)
         receipt["result"]=result;receipt["status"]=result["status"]
         accepted_options=result["options"].copy()
