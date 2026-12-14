@@ -1,0 +1,76 @@
+name: R09 package preflight (not hardware acceptance)
+on:
+  push:
+    branches: [r09-preflight-verification]
+    paths: ['.github/workflows/r09-preflight.yml','tests/r09_package_smoke.py']
+  workflow_dispatch:
+jobs:
+  real-package:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build unchanged Windows package
+        shell: pwsh
+        run: |
+          dotnet publish launcher/VLOID.csproj -c Release -o dist/VLOID
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item -Path *.py,*.ps1,*.mjs,index.html,requirements.txt,README.md -Destination dist/VLOID
+          Copy-Item -Path docs -Destination dist/VLOID/docs -Recurse
+          New-Item -ItemType Directory -Force dist/VLOID/tests | Out-Null
+          Copy-Item tests/roadmap02_hardware.py,tests/roadmap14_acceptance.py -Destination dist/VLOID/tests/
+          $exe = (Resolve-Path dist/VLOID/VLOID.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList '--check-package' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Package smoke check failed" }
+      - name: Launch real Windows Forms application and verify startup log
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path dist/VLOID/VLOID.exe).Path
+          $p = Start-Process -FilePath $exe -PassThru
+          try {
+            $ready = $false
+            for ($i=0; $i -lt 60; $i++) {
+              $p.Refresh()
+              if ($p.HasExited) { throw "GUI exited: $($p.ExitCode)" }
+              if ((Test-Path dist/VLOID/logs/launcher.log) -and $p.Responding -and $p.MainWindowHandle -ne 0) { $ready=$true; break }
+              Start-Sleep -Milliseconds 500
+            }
+            if (!$ready) { throw "GUI window/startup log not observed in runner session" }
+            Write-Host "Actual Windows Forms window: $($p.MainWindowTitle)"
+            Get-Content dist/VLOID/logs/launcher.log
+          } finally {
+            if (!$p.HasExited) {
+              [void]$p.CloseMainWindow()
+              if (!$p.WaitForExit(10000)) { $p.Kill(); $p.WaitForExit() }
+            }
+          }
+      - name: Set up actual packaged MediaPipe runtime
+        shell: powershell
+        run: ./dist/VLOID/setup.ps1
+      - name: Real HTTP server, two public photos, saved evidence and diagnostics ZIP
+        shell: pwsh
+        run: |
+          & ./dist/VLOID/runtime/venv/Scripts/python.exe tests/r09_package_smoke.py dist/VLOID
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r09-preflight-evidence
+          path: |
+            dist/VLOID/preflight-evidence/
+            dist/VLOID/logs/
+          if-no-files-found: warn
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm install --no-audit --no-fund --save-exact playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/ui_browser.mjs
