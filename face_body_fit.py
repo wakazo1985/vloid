@@ -178,6 +178,46 @@ def request_image_json(host,model,image,schema,instructions,message):
         record(log,call_id=ident,status="failed",seconds=time.monotonic()-started,**error(exc))
         raise
 
+def request_control_plan(host,model,image,schema,instructions,message,max_changes):
+    """Retry only explicit backend context overflow, never arbitrary HTTP failure.
+    Visit every control, keep the original total change budget and reject invalid IDs.
+    No partial proposal is returned if a later batch fails.
+    """
+    from urllib.error import HTTPError
+    from copy import deepcopy
+    keys=[k for k in ("native_controls","controls") if isinstance(message.get(k),list)]
+    if len(keys)!=1:raise ValueError("Exactly one native control catalog required")
+    key=keys[0];catalog=message[key]
+    if not catalog:raise ValueError("Empty native control catalog")
+    ids=[r.get("id") for r in catalog]
+    if any(not isinstance(i,str) or not i for i in ids) or len(set(ids))!=len(ids):raise ValueError("Invalid native control IDs")
+    note_key="notes" if "notes" in schema["properties"] else "note"
+    def visit(batch,budget):
+        current=deepcopy(schema)
+        current["properties"]["changes"]["maxItems"]=budget
+        try:
+            answer=request_image_json(host,model,image,current,instructions+" Return at most "+str(budget)+" changes from this supplied control batch.",{**message,key:batch})
+        except HTTPError as exc:
+            detail=" ".join(getattr(exc,"__notes__",[])).lower()
+            overflow=exc.code in (400,413) and any(t in detail for t in ("exceeds the available context size","exceed_context_size_error","input length exceeds the context length"))
+            if not overflow or len(batch)<2 or budget<2:raise
+            # Balanced split, all controls retained; the total write ceiling is unchanged.
+            mid=len(batch)//2;left_budget=budget//2
+            a=visit(batch[:mid],left_budget);b=visit(batch[mid:],budget-left_budget)
+            notes=a[note_key]+b[note_key] if note_key=="notes" else a[note_key]+"\n"+b[note_key]
+            return {"changes":a["changes"]+b["changes"],note_key:notes}
+        if not isinstance(answer,dict) or set(answer)!={"changes",note_key}:raise ValueError("Invalid control plan")
+        changes=answer["changes"];allowed={r["id"] for r in batch}
+        if not isinstance(changes,list) or len(changes)>budget or any(not isinstance(x,dict) or set(x)!={"id","value"} or not isinstance(x["id"],str) or x["id"] not in allowed for x in changes):
+            raise ValueError("Control proposal outside its batch or change budget")
+        if len({x["id"] for x in changes})!=len(changes):raise ValueError("Duplicate control proposal")
+        note=answer[note_key]
+        if note_key=="notes":
+            if not isinstance(note,list) or not all(isinstance(x,str) for x in note):raise ValueError("Invalid control notes")
+        elif not isinstance(note,str):raise ValueError("Invalid control note")
+        return answer
+    return visit(catalog,max_changes)
+
 def validate_variant(plan):
     if not isinstance(plan,dict) or set(plan)!={"variant","note"} or plan["variant"] not in ("F00","M00") or not isinstance(plan["note"],str):
         raise ValueError("Invalid VRoid template selection")
@@ -208,7 +248,7 @@ def plan_via_ollama(host,model,domain,rows,image,evidence):
         "face_xy":evidence.get("face_xy") if domain=="face" else None,
         "pose_xy":evidence.get("pose_xy") if domain=="body" else None}
     message={"domain":domain,"evidence":evidence_part,"native_controls":compact}
-    return request_image_json(host,model,image,PLAN_SCHEMA,instructions,message)
+    return request_control_plan(host,model,image,PLAN_SCHEMA,instructions,message,64)
 
 def equal_value(a,b):
     if isinstance(b,list):

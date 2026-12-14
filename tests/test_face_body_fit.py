@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from face_body_fit import candidates,validate_plan,fit,validate_variant,compact_controls
+from face_body_fit import candidates,validate_plan,fit,validate_variant,compact_controls,request_control_plan,PLAN_SCHEMA
 
 def scalar(ident,value=.2):
     return {"id":ident,"name":"Fixture","type":"float","value":value,"min":-1,"max":1,"editable":True}
@@ -51,6 +51,30 @@ class FitTests(unittest.TestCase):
         self.assertEqual(q["affected_parameter_ids"],["colors/b"])
         self.assertEqual(q["scope"],"scope")
         self.assertEqual(compact_controls({"presets":[{"id":"a"}]}),{"presets":[{"id":"a"}]})
+    def test_context_overflow_splits_without_losing_controls(self):
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+        raw=[scalar("face/%d"%i) for i in range(214)]
+        visited=[];budgets=[]
+        def backend(host,model,image,schema,instructions,message):
+            rows=message["native_controls"]
+            if len(rows)>64:
+                e=HTTPError("http://localhost",400,"Bad Request",{},None)
+                e.add_note("Ollama response: request (32785 tokens) exceeds the available context size (16384 tokens)")
+                raise e
+            visited.extend(r["id"] for r in rows)
+            budgets.append(schema["properties"]["changes"]["maxItems"])
+            return {"changes":[{"id":rows[0]["id"],"value":.5}],"notes":[]}
+        with patch("face_body_fit.request_image_json",side_effect=backend):
+            plan=request_control_plan("host","model","image",PLAN_SCHEMA,"test",{"native_controls":raw},64)
+        self.assertEqual(visited,[r["id"] for r in raw])
+        self.assertEqual(sum(budgets),64)
+        self.assertEqual(len(plan["changes"]),4)
+        with patch("face_body_fit.request_image_json",side_effect=HTTPError("http://localhost",503,"Unavailable",{},None)) as backend:
+            with self.assertRaises(HTTPError):request_control_plan("host","model","image",PLAN_SCHEMA,"test",{"native_controls":raw},64)
+            self.assertEqual(backend.call_count,1)
+        with patch("face_body_fit.request_image_json",return_value={"changes":[{"id":"wrong","value":0}],"notes":[]}):
+            with self.assertRaises(ValueError):request_control_plan("host","model","image",PLAN_SCHEMA,"test",{"native_controls":raw},64)
     def test_variants(self):
         for variant in ("F00","M00"):
             self.assertEqual(validate_variant({"variant":variant,"note":"fixture"})["variant"],variant)
