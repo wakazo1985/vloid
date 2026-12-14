@@ -24,24 +24,31 @@ function topology(g){
 }
 // Existing BVH/ExtendedTriangle determines the intersection; classify
 // strict noncoplanar interior crossing separately from touching/coincidence.
-export function properCrossing(a,b){
- const line=new Line3(),epsilon=1e-6;
- return a.bvhcast(b,identity,{intersectsTriangles:(x,y)=>{
-  if(!x.intersectsTriangle(y,line,true)||line.distance()<=epsilon)return false;
-  const straddles=(tri,plane)=>{
-   const d=[tri.a,tri.b,tri.c].map(v=>plane.distanceToPoint(v));
-   return Math.min(...d)<-epsilon&&Math.max(...d)>epsilon;
-  };
-  return straddles(x,y.plane)&&straddles(y,x.plane);
- }});
+function strictCrossing(x,y,line){
+ const epsilon=1e-6;
+ if(line.distance()<=epsilon)return false;
+ const straddles=(tri,plane)=>{
+  const d=[tri.a,tri.b,tri.c].map(v=>plane.distanceToPoint(v));
+  return Math.min(...d)<-epsilon&&Math.max(...d)>epsilon;
+ };
+ return straddles(x,y.plane)&&straddles(y,x.plane);
 }
-export function selfIntersection(bvh,topo){
- return bvh.bvhcast(bvh,identity,{intersectsTriangles:(a,b,i,j)=>{
+export function properCrossing(a,b){
+ const line=new Line3();
+ return a.bvhcast(b,identity,{intersectsTriangles:(x,y)=>x.intersectsTriangle(y,line,true)&&strictCrossing(x,y,line)});
+}
+export function selfIntersectionDetails(bvh,topo){
+ const line=new Line3();let hit=false;
+ const crossing=bvh.bvhcast(bvh,identity,{intersectsTriangles:(a,b,i,j)=>{
   const x=bvh.resolveTriangleIndex(i),y=bvh.resolveTriangleIndex(j);
   if(x>=y||topo.triangles[x].some(v=>topo.triangles[y].includes(v)))return false;
-  return a.intersectsTriangle(b,null,true);
+  if(!a.intersectsTriangle(b,line,true))return false;
+  hit=true;
+  return strictCrossing(a,b,line);
  }});
+ return {hit,crossing:!!crossing};
 }
+export function selfIntersection(bvh,topo){return selfIntersectionDetails(bvh,topo).hit;}
 function interior(point,bvh){
  // A closed triangulated shell is required. Use library raycasts, not a
  // replacement intersection solver. Three independent directions reduce
@@ -87,7 +94,7 @@ export function createMeshMonitor(scene,joints){
  let geometryUpdates=0,geometryReuse=0,pairReuse=0;
  const equal=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
  const state=m=>{m.skeleton?.update();return [...m.matrixWorld.elements,...(m.skeleton?.boneMatrices||[]),...(m.morphTargetInfluences||[]),m.geometry.attributes.position.version,m.geometry.index?.version??0];};
- const selfRows=inventory.filter(m=>m.spring_influenced).map(m=>({index:m.index,neutral:null,samples:0,new_intersection_samples:0,first_new_intersection:null}));
+ const selfRows=inventory.filter(m=>m.spring_influenced).map(m=>({index:m.index,neutral:null,neutral_crossing:false,samples:0,new_intersection_samples:0,proper_crossing_samples:0,first_new_intersection:null,first_crossing:null}));
  function sample(driver,frame,mode='dynamic'){
   const required=new Set([...pairs.flatMap(p=>[p.a,p.b]),...selfRows.map(p=>p.index)]);
   const geometries=cache;
@@ -127,10 +134,14 @@ export function createMeshMonitor(scene,joints){
    }
    for(const p of selfRows){
     const item=cache.get(p.index);
-    if(item.selfRevision!==item.revision){item.selfHit=selfIntersection(item.bvh,item.topo);item.selfRevision=item.revision;}
-    const hit=item.selfHit;
-    if(driver==='neutral')p.neutral=hit;
-    if(mode!=='control'){p.samples++;if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}}
+    if(item.selfRevision!==item.revision){item.selfHit=selfIntersectionDetails(item.bvh,item.topo);item.selfRevision=item.revision;}
+    const {hit,crossing}=item.selfHit;
+    if(driver==='neutral'){p.neutral=hit;p.neutral_crossing=crossing;}
+    if(mode!=='control'){
+     p.samples++;
+     if(hit&&p.neutral===false){p.new_intersection_samples++;p.first_new_intersection??={driver,frame};}
+     if(crossing&&driver!=='neutral'){p.proper_crossing_samples++;p.first_crossing??={driver,frame};}
+    }
    }
    frames.push({driver,frame,mode});
    return pairs.some(p=>p.observations.at(-1)?.hit&&p.neutral===false)||selfRows.some(p=>p.first_new_intersection?.driver===driver&&p.first_new_intersection?.frame===frame);

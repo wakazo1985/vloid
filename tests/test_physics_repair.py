@@ -412,3 +412,12 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("open_character",[n for n,_ in calls])
                 if not fail:
                     self.assertTrue({"remove_items","edit_accessories","edit_hair_structure"}<={n for n,_ in calls})
+
+    def test_self_crossing_cannot_worsen_while_collider_improves(self):
+        a,b=report(False),report(False)
+        a["spring"]["joints"][0].update(max_penetration=.006,penetrating_samples=2,collision_samples=10)
+        b["spring"]["joints"][0].update(max_penetration=.003,penetrating_samples=1,collision_samples=10)
+        row={"index":0,"samples":28,"new_intersection_samples":0,"neutral":True,"neutral_crossing":False,"proper_crossing_samples":0}
+        a["mesh_intersections"]["self_intersections"]=[row]
+        b["mesh_intersections"]["self_intersections"]=[{**row,"proper_crossing_samples":1}]
+        self.assertFalse(improves(a,b))

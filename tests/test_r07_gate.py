@@ -106,3 +106,10 @@ class FinalPhysicsIdentityTests(unittest.TestCase):
         b["spring"]["joints"][0]["settings"]["stiffness"]=.5;b["export_inventory"]["meshes"][0]["geometry_sha256"]="b"
         with self.assertRaises(RuntimeError):verify_final_physics_signature(trial,b)
         with self.assertRaises(RuntimeError):verify_final_physics_signature({"status":"unresolved"},a)
+
+
+class SelfCrossingTests(unittest.TestCase):
+    def test_preexisting_self_contact_does_not_hide_interior_crossing(self):
+        for row in ({"neutral_crossing":True},{"proper_crossing_samples":1}):
+            r=verify_mesh_quality({"status":"baseline_intersections_observed","errors":[],"pairs":[],"self_intersections":[{"index":0,"neutral":True,"new_intersection_samples":0,**row}]})
+            self.assertFalse(r["passed"]);self.assertEqual(len(r["failed_self_intersections"]),1)

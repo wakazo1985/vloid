@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Mesh,BoxGeometry,PlaneGeometry,MeshBasicMaterial,Object3D} from 'three';
+import {Group,Mesh,BoxGeometry,PlaneGeometry,MeshBasicMaterial,Object3D,BufferGeometry,Float32BufferAttribute} from 'three';
 import {createMeshMonitor} from '../vrm-mesh-check.mjs';
 
 test('actual BVH finds new surface intersection and distinguishes baseline contact',()=>{
@@ -89,4 +89,18 @@ test('proper interior crossing distinguishes intersecting surfaces from coplanar
  const m=createMeshMonitor(scene,[{bone}]);m.sample('neutral',0);
  b.rotation.y=Math.PI/2;b.position.x=.1;b.position.y=.13;scene.updateMatrixWorld(true);m.sample('head',1);
  const p=m.report().pairs[0];assert.equal(p.neutral,true);assert.equal(p.neutral_crossing,false);assert.equal(p.observations[1].crossing,true);assert.equal(p.proper_crossing_samples,1);m.dispose();
+});
+
+
+test('self crossing is detected even with a pre-existing coplanar self contact',()=>{
+ const scene=new Group(),bone=new Object3D();scene.add(bone);
+ const g=new BufferGeometry();
+ g.setAttribute('position',new Float32BufferAttribute([-1,-1,0,1,-1,0,0,1,0,-.7,-.3,0,.7,-.3,0,.1,.7,0],3));
+ const m=new Mesh(g,new MeshBasicMaterial());bone.add(m);scene.updateMatrixWorld(true);
+ const monitor=createMeshMonitor(scene,[{bone}]);monitor.sample('neutral',0);
+ const p=g.attributes.position;p.setZ(3,-.5);p.setZ(4,.5);p.setZ(5,.5);p.needsUpdate=true;
+ monitor.sample('head',1);
+ const r=monitor.report();assert.equal(r.errors.length,0,JSON.stringify(r.errors));
+ const self=r.self_intersections[0];assert.equal(self.neutral,true);assert.equal(self.neutral_crossing,false);
+ assert.equal(self.new_intersection_samples,0);assert.equal(self.proper_crossing_samples,1);monitor.dispose();g.dispose();
 });

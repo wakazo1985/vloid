@@ -75,7 +75,7 @@ def verify_mesh_quality(mesh):
     failed=[{"a":p["a"],"b":p["b"],"new_intersection_samples":p["new_intersection_samples"],
              "dynamic_only":p.get("dynamic_only",[]),"also_in_control":p.get("also_in_control",[]),"control_missing":p.get("control_missing",[])}
             for p in mesh.get("pairs",[]) if p.get("new_intersection_samples",0)>0]
-    self_failed=[p for p in mesh.get("self_intersections",[]) if p.get("new_intersection_samples",0)>0]
+    self_failed=[p for p in mesh.get("self_intersections",[]) if p.get("new_intersection_samples",0)>0 or p.get("neutral_crossing") or p.get("proper_crossing_samples",0)>0]
     baseline=[{"a":p["a"],"b":p["b"],"classification":p.get("baseline_classification","unclassified")} for p in mesh.get("pairs",[]) if p.get("neutral") is True]
     contained=[p for p in mesh.get("pairs",[]) if p.get("baseline_classification")=="neutral_containment_observed" or p.get("baseline_containment_samples",0)>0]
     crossing=[p for p in mesh.get("pairs",[]) if p.get("neutral_crossing") or p.get("proper_crossing_samples",0)>0]

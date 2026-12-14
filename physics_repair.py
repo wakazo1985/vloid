@@ -352,7 +352,7 @@ def fault_metrics(report):
         if k in pairs:raise RuntimeError("Duplicate self-intersection mesh")
         count,samples=p["new_intersection_samples"],p["samples"]
         if type(count)!=int or type(samples)!=int or not 0<=count<=samples:raise RuntimeError("Invalid self-intersection metrics")
-        pairs[k]=(count,samples,p.get("neutral"),0,False,0,False)
+        pairs[k]=(count,samples,p.get("neutral"),p.get("proper_crossing_samples",0),p.get("neutral_crossing",False),0,False)
     return joints,pairs
 
 def improves(current,trial):
