@@ -56,7 +56,16 @@ try {
   const version=gltf.parser.json.extensions?.VRMC_vrm?1:0;
   const exportPath=o=>{const path=[];for(let n=o;n&&n!==vrm.scene;n=n.parent)path.push(n.name);return JSON.stringify(path.reverse());};
   const jointObjects=[...(vrm.springBoneManager?.joints||[])];
-  const jointIdentities=jointObjects.map((j,index)=>({index,key:JSON.stringify([exportPath(j.bone),j.child?exportPath(j.child):null]),name:j.bone.name,child:j.child?.name??null}));
+  // Compare actual runtime collider shapes and group memberships.
+  const colliderDescriptor=c=>{
+   const shape=c.shape;
+   if(!['sphere','capsule'].includes(shape.type))throw Error('Unsupported collider shape: '+shape.type);
+   const row={parent:c.parent?exportPath(c.parent):null,type:shape.type,radius:shape.radius,offset:shape.offset.toArray(),tail:shape.type==='capsule'?shape.tail.toArray():null,inside:shape.inside===true,position:c.position.toArray(),quaternion:c.quaternion.toArray(),scale:c.scale.toArray()};
+   if(![row.radius,...row.offset,...(row.tail||[]),...row.position,...row.quaternion,...row.scale].every(Number.isFinite)||row.radius<0)throw Error('Invalid runtime collider evidence');
+   return row;
+  };
+  const sortedJSON=rows=>rows.map(x=>JSON.stringify(x)).sort();
+  const jointIdentities=jointObjects.map((j,index)=>({index,key:JSON.stringify([exportPath(j.bone),j.child?exportPath(j.child):null]),name:j.bone.name,child:j.child?.name??null,center:j.center?exportPath(j.center):null,collider_groups:sortedJSON(j.colliderGroups.map(g=>sortedJSON(g.colliders.map(colliderDescriptor))))}));
   async function exportInventory(){
    vrm.scene.updateMatrixWorld(true);
    const {canonicalSkinData}=await import('/rig-check.mjs');
@@ -68,7 +77,12 @@ try {
    for(const [index,o] of objects.entries()){
     const g=o.geometry,p=g.attributes.position,w=g.attributes.skinWeight,ix=g.attributes.skinIndex;
     const canonical=canonicalSkinData(o,exportPath);
-    const hex=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',canonical.values.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
+    const hash=async a=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',a.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
+    const hex=await hash(canonical.values);
+    const topology=new Uint32Array(g.index?Array.from({length:g.index.count},(_,i)=>g.index.getX(i)):Array.from({length:p.count},(_,i)=>i));
+    const skinValues=new Float64Array(w&&ix&&o.skeleton?p.count*8:0);
+    if(skinValues.length)for(let i=0;i<p.count;i++)skinValues.set(canonical.values.subarray(2+i*11+3,2+i*11+11),i*8);
+    const topologyHash=await hash(topology),skinHash=await hash(skinValues);
     const world=new Float32Array(p.count*3),v=new THREE.Vector3();
     for(let i=0;i<p.count;i++){o.getVertexPosition(i,v);v.applyMatrix4(o.matrixWorld);world.set(v.toArray(),i*3);}
     const worldHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',world.buffer))).map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -89,7 +103,7 @@ try {
      if(!row.ancestors.length)for(let q=bone.parent;q&&q!==vrm.scene;q=q.parent)row.ancestors.push(exportPath(q));
      row.mesh_indices.push(index);boneRows.set(bone,row);
     }
-    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,rest_world_sha256:worldHash,rigid_humanoid_binding:rigidBone?exportPath(rigidBone):null,bones:canonical.bones,ambiguous_bone_paths:canonical.ambiguous,joint_keys:[...used].sort()});
+    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,topology_sha256:topologyHash,skin_sha256:skinHash,rest_world_sha256:worldHash,rigid_humanoid_binding:rigidBone?exportPath(rigidBone):null,bones:canonical.bones,ambiguous_bone_paths:canonical.ambiguous,joint_keys:[...used].sort()});
    }
    return {joints:jointIdentities,meshes:rows,weighted_bones:[...boneRows.values()]};
   }

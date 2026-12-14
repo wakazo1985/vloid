@@ -457,3 +457,22 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(state["value"],.75);self.assertEqual([x["old"] for x in r["options"]],[.5,.6])
             else:
                 self.assertEqual(state["value"],.5);self.assertEqual(writes[-2:],[("restore",.75,.6),("restore",.6,.5)])
+
+    def test_native_scale_and_morph_candidates_use_exact_controls_and_preserve_topology(self):
+        from physics_repair import geometry_candidates,expand_candidates,expected_native_state
+        import copy
+        ident="hair/t/g/guide/Scale";row={"id":ident,"type":"vector3","value":[1.,1.,1.],"editable":True}
+        opts=list(geometry_candidates("hair",[row,{**row,"id":"hair/other/guide/Scale"}],"t/g","HairFront"))
+        self.assertEqual(len(opts),6);self.assertTrue(all(o["geometry_kind"]=="scale" for o in opts))
+        self.assertTrue(all(0<x<=100 and abs(x-1)<=.1 for o in expand_candidates(opts) for x in o["new"]))
+        self.assertEqual(expected_native_state({"hair_guides":{"t/g":{"parameters":{ident:[1.,1.,1.]}}}},opts[0],"new")["hair_guides"]["t/g"]["parameters"][ident],opts[0]["new"])
+        ci="clothing/exact";morph={"id":ci,"type":"float","value":.5,"min":0,"max":1,"editable":True}
+        choices=list(geometry_candidates("clothing",[morph,{**morph,"alias_of":"other"}]))
+        self.assertEqual(len(choices),2);self.assertEqual(expected_native_state({"shape":{"clothing":{ci:.5}}},choices[0],"new")["shape"]["clothing"][ci],choices[0]["new"])
+        a=report(False);b=copy.deepcopy(a)
+        a["export_inventory"]={"joints":[{"key":"j","index":0}],"meshes":[{"key":"m","index":0,"vertices":3,"bones":["j"],"joint_keys":["j"],"topology_sha256":"t","skin_sha256":"s","rest_world_sha256":"a"}]}
+        b["export_inventory"]=copy.deepcopy(a["export_inventory"]);m=b["export_inventory"]["meshes"][0];m["rest_world_sha256"]="b"
+        self.assertTrue(exported_control_changes(a,b,opts[0]))
+        for k in ("topology_sha256","skin_sha256"):
+            old=m[k];m[k]="changed";self.assertFalse(exported_control_changes(a,b,opts[0]));m[k]=old
+        b["spring"]["joints"][0]["settings"]["drag"]=.8;self.assertFalse(exported_control_changes(a,b,opts[0]))

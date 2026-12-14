@@ -57,8 +57,9 @@ async def hair_guide_controls(call,token,targets):
             if g["category"]!=cat or roots.count(g["scope"])!=1:continue
             scope=g["scope"]
             rows=await scoped_parameters(call,token,"hair",scope,cat)
-            exact=[p for p in rows if p.get("id")=="hair/"+scope+"/guide/Position" and p.get("type")=="vector3" and p.get("units")=="meters" and p.get("editable") is True and p.get("persistent") is not False]
-            if len(exact)==1:result[scope]={"category":cat,"parameters":param_values(exact,"hair_guide")}
+            prefix="hair/"+scope+"/guide/"
+            exact=[p for p in rows if (p.get("id")==prefix+"Position" and p.get("units")=="meters" or p.get("id")==prefix+"Scale") and p.get("type")=="vector3" and p.get("editable") is True and p.get("persistent") is not False]
+            if exact:result[scope]={"category":cat,"parameters":param_values(exact,"hair_guide")}
     return result
 
 async def collect(call,token):

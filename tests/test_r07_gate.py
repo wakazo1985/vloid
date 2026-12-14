@@ -132,3 +132,14 @@ class FullMeshCoverageTests(unittest.TestCase):
             elif key=="short_self":m["self_intersections"][0]["samples"]=720
             elif key=="missing_observation":m["pairs"][0]["observations"].pop()
             with self.subTest(key=key),self.assertRaises(RuntimeError):verify_full_mesh_evidence(r)
+
+
+class ColliderIdentityTests(unittest.TestCase):
+    def test_final_identity_rejects_collider_membership_and_skin_changes(self):
+        import copy
+        from runtime_validation import physics_export_signature,verify_final_physics_signature
+        a={"export_inventory":{"joints":[{"key":"j","index":0,"name":"hair","child":None,"center":"head","collider_groups":["sphere-a"]}],"meshes":[{"key":"m","index":0,"skin_sha256":"s","topology_sha256":"t"}]},"spring":{"joints":[{"index":0,"name":"hair","child":None,"settings":{"stiffness":.5}}]}}
+        trial={"status":"not_needed","final_export_signature":physics_export_signature(a)}
+        for group,key,value in (("joints","collider_groups",["sphere-b"]),("joints","center","other"),("meshes","skin_sha256","other"),("meshes","topology_sha256","other")):
+            b=copy.deepcopy(a);b["export_inventory"][group][0][key]=value
+            with self.subTest(key=key),self.assertRaises(RuntimeError):verify_final_physics_signature(trial,b)

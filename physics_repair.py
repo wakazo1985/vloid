@@ -65,7 +65,7 @@ def native_params(state,option):
     domain=option.get("domain","hair_bones")
     if domain=="general":return state["general"]
     if domain=="accessories":return state["accessories"][option["scope"]]
-    if domain=="clothing":return state["clothing_positions"]
+    if domain=="clothing":return state["shape"]["clothing"] if option.get("geometry_kind")=="morph" else state["clothing_positions"]
     if domain=="hair":return state["hair_guides"][option["scope"]]["parameters"]
     return state["hair_physics"][option["category"]]["parameters"]
 
@@ -98,10 +98,11 @@ def exported_control_changes(before,after,option):
         try:a,b=export_identity(before),export_identity(after)
         except RuntimeError:return []
         if a[0]!=b[0] or a[1].keys()!=b[1].keys():return []
+        if joint_mapping_signature(before)!=joint_mapping_signature(after):return []
         changed=[]
         for key,x in a[1].items():
             y=b[1][key]
-            if any(x.get(k)!=y.get(k) for k in ("bones","joint_keys","vertices")):return []
+            if any(x.get(k)!=y.get(k) for k in ("bones","joint_keys","vertices","topology_sha256","skin_sha256")):return []
             if any(x.get(k)!=y.get(k) for k in ("geometry_sha256","rest_world_sha256")):changed.append({"mesh_key":key,"before":x.get("rest_world_sha256"),"after":y.get("rest_world_sha256")})
         return changed
     if not isinstance(option,dict) or option.get("property","stiffness")=="stiffness":
@@ -243,23 +244,35 @@ async def probe_worn_targets(targets,baseline,remove,measure,reopen,record):
     return rows
 
 def geometry_candidates(domain,rows,scope=None,category=None):
-    # Use only upstream exact native part-origin controls with metres. Keep
-    # attachment/scale/orientation and all non-target native controls intact.
+    # Exact native transforms and bounded native morphs; no topology edits.
     for p in rows:
         ident=p.get("id","")
-        expected=(f"accessories/{scope}/PartOriginLocalPosition" if domain=="accessories" else None)
-        if domain=="accessories" and ident!=expected:continue
-        if domain=="hair" and ident!=f"hair/{scope}/guide/Position":continue
-        if domain=="clothing" and (not ident.startswith("clothing/") or not ident.endswith("/position")):continue
+        if p.get("editable") is not True or p.get("persistent") is False or p.get("alias_of"):continue
         old=p.get("value")
-        if p.get("type")!="vector3" or p.get("units")!="meters" or p.get("editable") is not True or p.get("persistent") is False or not isinstance(old,list) or len(old)!=3 or not all(number(x) for x in old):continue
-        for axis in range(3):
+        position=(domain=="accessories" and ident==f"accessories/{scope}/PartOriginLocalPosition"
+                  or domain=="hair" and ident==f"hair/{scope}/guide/Position"
+                  or domain=="clothing" and ident.startswith("clothing/") and ident.endswith("/position"))
+        scale=(domain=="accessories" and ident==f"accessories/{scope}/PartOriginLocalScale"
+               or domain=="hair" and ident==f"hair/{scope}/guide/Scale")
+        morph=(domain=="accessories" and ident.startswith(f"accessories/{scope}/shape/") and ident.rsplit("/",1)[-1].isdigit()
+               or domain=="clothing" and ident.startswith("clothing/") and p.get("type")=="float")
+        option={"domain":domain,"id":ident,"old":copy.deepcopy(old),"property":"geometry"}
+        if scope is not None:option["scope"]=scope
+        if category is not None:option["category"]=category
+        if (position or scale) and p.get("type")=="vector3" and isinstance(old,list) and len(old)==3 and all(number(x) for x in old):
+            if position and p.get("units")!="meters":continue
+            if scale and not all(0<x<=100 for x in old):continue
+            for axis in range(3):
+                for direction in (-1,1):
+                    new=old.copy();new[axis]+=direction*(.005 if position else old[axis]*.025)
+                    if scale and not all(0<x<=100 for x in new):continue
+                    yield {**option,"new":new,"geometry_kind":"position" if position else "scale"}
+        elif morph and p.get("type")=="float":
+            lo,hi=p.get("min"),p.get("max")
+            if not all(number(x) for x in (old,lo,hi)) or not lo<=old<=hi or hi<=lo:continue
             for direction in (-1,1):
-                new=old.copy();new[axis]+=direction*.005
-                option={"domain":domain,"id":ident,"old":old.copy(),"new":new,"property":"geometry"}
-                if scope is not None:option["scope"]=scope
-                if category is not None:option["category"]=category
-                yield option
+                new=max(lo,min(hi,old+direction*.025*(hi-lo)))
+                if not native_value_equal(old,new):yield {**option,"new":new,"geometry_kind":"morph","min":lo,"max":hi}
 
 def candidate_key(option):
     return (option.get("domain","hair_bones"),option.get("category"),option.get("scope"),option["id"])
@@ -282,7 +295,9 @@ def expand_candidates(options):
                 if isinstance(old,bool):continue
                 if isinstance(old,list):
                     v=[a+(b-a)*factor for a,b in zip(old,new)]
-                    if sum((a-b)**2 for a,b in zip(old,v))>0.01**2+1e-12:continue
+                    if o.get("geometry_kind")=="scale":
+                        if any(not 0<b<=100 or abs(b/a-1)>.1 for a,b in zip(old,v)):continue
+                    elif sum((a-b)**2 for a,b in zip(old,v))>0.01**2+1e-12:continue
                 elif number(old) and number(new):
                     lo,hi=o.get("min"),o.get("max")
                     if not number(lo) or not number(hi):continue
@@ -500,7 +515,7 @@ async def repair_native_physics(call,root,out,lab,env,version):
             options.extend(general_candidates(await list_domain(call,"general",token)))
             # A pose-control overlap is not necessarily a spring fault; include
             # reversible native garment/accessory placement options as well.
-            if baseline.get("clothing_positions"):options.extend(geometry_candidates("clothing",await list_domain(call,"clothing",token)))
+            if baseline.get("clothing_positions") or baseline.get("shape",{}).get("clothing"):options.extend(geometry_candidates("clothing",await list_domain(call,"clothing",token)))
             for ident in sorted(baseline.get("accessories",{})):
                 options.extend(geometry_candidates("accessories",await scoped_parameters(call,token,"accessories",scope=ident),ident))
             for scope,guide in sorted(baseline.get("hair_guides",{}).items()):
@@ -510,7 +525,7 @@ async def repair_native_physics(call,root,out,lab,env,version):
         receipt["initial"]={"collider":initial["spring"].get("collision_status"),"mesh":initial["mesh_intersections"].get("status")}
         options=expand_candidates(options)
         receipt["candidate_count"]=len(options)
-        receipt["candidate_policy"]={"numeric_step_factors":[1,.25,2.5],"position_limit_m":.01,"motion_rotation_ratio":.5,"motion_tail_ratio":.5,"budget_seconds":900,"ordering":"round_robin_by_exact_control","revisit_retained_controls":True,"budget_scope":"Admission cutoff before each trial; an in-flight native operation and required rollback may exceed it","scope":"Provisional; never claim exhaustive optimization when budget exhausted"}
+        receipt["candidate_policy"]={"numeric_step_factors":[1,.25,2.5],"position_limit_m":.01,"scale_relative_limit":.1,"shape_trial_fraction":.025,"motion_rotation_ratio":.5,"motion_tail_ratio":.5,"budget_seconds":900,"ordering":"round_robin_by_exact_control","revisit_retained_controls":True,"budget_scope":"Admission cutoff before each trial; an in-flight native operation and required rollback may exceed it","scope":"Provisional; never claim exhaustive optimization when budget exhausted"}
         result=await cumulative_trials(initial,options,lambda o:write(o,"new"),measure,lambda o:write(o,"old"),record,deadline=time.monotonic()+900)
         receipt["result"]=result;receipt["status"]=result["status"]
         accepted_options=result["options"].copy()
