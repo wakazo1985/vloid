@@ -116,8 +116,37 @@ async def list_scoped_domain(call,domain,token,scope=None,category=None):
 async def list_domain(call,domain,token):
     return await list_scoped_domain(call,domain,token)
 
+AI_CONTEXT=16384
+
+def compact_controls(message):
+    """Compact only writable-control catalogs; native validation retains complete rows.
+    Preserve every supplied ID, current value, bounds, type, enum and side.
+    Nested appearance rows retain their scope/target. Other AI inputs are untouched.
+    """
+    if not isinstance(message,dict):return message
+    result=dict(message)
+    for key in ("native_controls","controls"):
+        rows=result.get(key)
+        if not isinstance(rows,list) or not rows:continue
+        if not all(isinstance(r,dict) and isinstance(r.get("row",r),dict) and isinstance(r.get("row",r).get("id"),str) and "value" in r.get("row",r) for r in rows):continue
+        compact=[]
+        for entry in rows:
+            p=entry.get("row",entry)
+            row={k:p[k] for k in ("id","label","name","category","semantic_key","type","value","min","max","side","affected_parameter_ids","options","units","scope") if k in p and p[k] is not None}
+            if row.get("name")==row.get("label"):row.pop("name",None)
+            for k in ("domain","scope","category","affected"):
+                if "row" in entry and entry.get(k) is not None:row[k]=entry[k]
+            compact.append(row)
+        columns=[k for k in ("id","label","name","category","semantic_key","type","value","min","max","side","affected_parameter_ids","options","units","domain","scope","affected") if any(k in r for r in compact)]
+        result[key]={"columns":columns,"rows":[[r.get(k) for k in columns] for r in compact]}
+    return result
+
 def request_image_json(host,model,image,schema,instructions,message):
-    req={"model":model,"stream":False,"format":schema,"options":{"temperature":0,"num_ctx":16384},
+    original=message
+    message=compact_controls(message)
+    if message!=original:
+        instructions+=" Native control tables use columns and rows: each row is aligned to columns; null means not supplied. Use the exact id column in your response. Semantic keys identify native positive/negative controls. Do not invent or combine overlapping controls."
+    req={"model":model,"stream":False,"format":schema,"options":{"temperature":0,"num_ctx":AI_CONTEXT},
         "messages":[{"role":"system","content":instructions},
                     {"role":"user","content":json.dumps(message,ensure_ascii=False,separators=(",",":")),
                      "images":[base64.b64encode(Path(image).read_bytes()).decode("ascii")]}]}
@@ -128,7 +157,7 @@ def request_image_json(host,model,image,schema,instructions,message):
     from urllib.error import HTTPError
     from detail_diagnostics import record,error,job_dir
     log=job_dir(Path(image).parent)/"ai-calls.jsonl";ident=uuid.uuid4().hex;started=time.monotonic()
-    record(log,call_id=ident,status="sent",model=model,options=req["options"],schema=schema,message=message,instructions=instructions)
+    record(log,call_id=ident,status="sent",model=model,options=req["options"],schema=schema,message=message,instructions=instructions,request_text_bytes=len(req["messages"][1]["content"].encode("utf8"))+len(instructions.encode("utf8")))
     try:
         with opener.open(request,timeout=600) as response:
             body=response.read().decode("utf8",errors="replace")
@@ -140,7 +169,10 @@ def request_image_json(host,model,image,schema,instructions,message):
         record(log,call_id=ident,status="parsed",result=parsed,seconds=time.monotonic()-started,usage={k:result.get(k) for k in ("total_duration","load_duration","prompt_eval_count","prompt_eval_duration","eval_count","eval_duration")})
         return parsed
     except HTTPError as exc:
-        record(log,call_id=ident,status="http_error",http_status=exc.code,body=exc.read().decode("utf8",errors="replace"),seconds=time.monotonic()-started,**error(exc))
+        body=exc.read().decode("utf8",errors="replace")
+        record(log,call_id=ident,status="http_error",http_status=exc.code,body=body,seconds=time.monotonic()-started,**error(exc))
+        # Preserve the original HTTP status and expose the backend's actual reason.
+        exc.add_note("Ollama response: "+body[:2000])
         raise
     except Exception as exc:
         record(log,call_id=ident,status="failed",seconds=time.monotonic()-started,**error(exc))
@@ -160,7 +192,7 @@ def choose_variant(host,model,image,evidence):
     return validate_variant(plan)
 
 def plan_via_ollama(host,model,domain,rows,image,evidence):
-    compact=[{k:p[k] for k in ("id","name","label","category","semantic_key","semantic_bindings",
+    compact=[{k:p[k] for k in ("id","name","label","category","semantic_key",
         "type","value","min","max","side","affected_parameter_ids") if k in p} for p in rows.values()]
     instructions=("Match the reference image as a stylized editable avatar using only the supplied native parameter IDs "
                   "and actual ranges. Do not invent values for hidden features. Return an empty changes list for "

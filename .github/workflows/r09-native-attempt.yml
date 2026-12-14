@@ -2,7 +2,7 @@ name: R09 native generation attempt (Windows cloud)
 on:
   push:
     branches: [r09-preflight-verification]
-    paths: ['.github/workflows/r09-native-attempt.yml','tests/r09_native_attempt.py','setup-ai.ps1']
+    paths: ['.github/workflows/r09-native-attempt.yml','tests/r09_native_attempt.py','setup-ai.ps1','auto_generate.py','face_body_fit.py']
   workflow_dispatch:
 jobs:
   native:
@@ -85,7 +85,14 @@ jobs:
             native-evidence/
             logs/
             output/**/generation.log
-            output/**/job.json
+            output/**/job-state.json
+            output/**/job-events.jsonl
+            output/**/ai-calls.jsonl
+            output/**/mcp-calls.jsonl
+            output/**/mcp-cold-calls.jsonl
+            output/**/progress.json
+            output/**/native-*.log
+            output/**/native-*.jsonl
             output/**/stage*.json
             output/**/evidence.json
             output/**/native-log-manifest.json

@@ -56,7 +56,7 @@ def local_env():
                OLLAMA_CONTEXT_LENGTH="16384", OLLAMA_NUM_PARALLEL="1",
                OLLAMA_MAX_LOADED_MODELS="1", NO_PROXY="127.0.0.1,localhost",
                TEMP=str(ROOT/"runtime/temp"), TMP=str(ROOT/"runtime/temp"),
-               PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
+               PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     return env
 
 @contextlib.contextmanager
@@ -248,8 +248,38 @@ def main():
         print("Agent framework, MCP transport constructor, PSD and UV warp library imports OK")
         return
     if a.setup:
-        with server() as (host,env):
-            subprocess.run([str(OLLAMA),"pull",MODEL],env=env,cwd=ROOT,check=True)
+        from PIL import Image
+        from face_body_fit import request_image_json
+        from job_diagnostics import atomic_json
+        from tempfile import TemporaryDirectory
+        receipt=ROOT/"logs"/"ai-setup-inference.json"
+        receipt.parent.mkdir(parents=True,exist_ok=True)
+        report={"status":"incomplete","model":MODEL}
+        atomic_json(receipt,report)
+        try:
+            with server() as (host,env):
+                subprocess.run([str(OLLAMA),"pull",MODEL],env=env,cwd=ROOT,check=True)
+                opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with opener.open("http://"+host+"/api/version",timeout=10) as response:
+                    report["ollama"]=json.load(response)
+                with opener.open("http://"+host+"/api/tags",timeout=10) as response:
+                    models=json.load(response).get("models",[])
+                matches=[m for m in models if m.get("name")==MODEL or m.get("model")==MODEL]
+                if len(matches)!=1 or not matches[0].get("digest"):
+                    raise RuntimeError("Downloaded local model identity is missing")
+                report["model_identity"]=matches[0]
+                print("Actual local multimodal structured-response check",flush=True)
+                with TemporaryDirectory(dir=ROOT/"runtime/temp") as d:
+                    image=Path(d)/"setup-probe.png"
+                    Image.new("RGB",(128,128),(255,0,0)).save(image)
+                    result=request_image_json(host,MODEL,image,{"type":"object","required":["color"],"additionalProperties":False,"properties":{"color":{"type":"string","enum":["red","blue"]}}},"Identify the dominant color of this image. Return only the requested JSON.",{"task":"local vision setup probe"})
+                    if result!={"color":"red"}:raise RuntimeError("Local vision probe failed: "+repr(result))
+                report.update(status="passed",probe=result)
+        except BaseException as exc:
+            report.update(status="failed",error=repr(exc))
+            raise
+        finally:
+            atomic_json(receipt,report)
         return
     if not a.image or not a.out:
         p.error("--image and --out required")

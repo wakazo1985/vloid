@@ -3,7 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from face_body_fit import candidates,validate_plan,fit,validate_variant
+from face_body_fit import candidates,validate_plan,fit,validate_variant,compact_controls
 
 def scalar(ident,value=.2):
     return {"id":ident,"name":"Fixture","type":"float","value":value,"min":-1,"max":1,"editable":True}
@@ -37,6 +37,20 @@ def propose(domain,rows):
     return {"changes":[{"id":k,"value":[.1,.2,.3,1] if domain=="colors" else .5} for k in rows],"notes":[]}
 
 class FitTests(unittest.TestCase):
+    def test_large_catalog_table_preserves_every_native_control(self):
+        raw=[{**scalar("face/FaceSet/%03d"%i),"label":"Fixture","category":"Face Sets","semantic_key":"Level2Eye_Negative|Level2Eye_Positive","semantic_bindings":[{"role":"negative","key":"Level2Eye_Negative","path_type":"BoneTransformPath","template":None},{"role":"positive","key":"Level2Eye_Positive","path_type":"BoneTransformPath","template":None}]} for i in range(214)]
+        compact=compact_controls({"native_controls":raw})["native_controls"]
+        self.assertEqual(len(compact["rows"]),214)
+        decoded=[dict(zip(compact["columns"],row)) for row in compact["rows"]]
+        for p,q in zip(raw,decoded):
+            for key in ("id","label","semantic_key","value","min","max","type"):
+                self.assertEqual(p[key],q[key])
+        self.assertLess(len(json.dumps(compact,separators=(",",":"))),len(json.dumps(raw,separators=(",",":")))*.5)
+        nested=compact_controls({"controls":[{"row":color("colors/a",affected_parameter_ids=["colors/b"]),"domain":"colors","scope":"scope","affected":["colors/a","colors/b"]}]})["controls"]
+        q=dict(zip(nested["columns"],nested["rows"][0]))
+        self.assertEqual(q["affected_parameter_ids"],["colors/b"])
+        self.assertEqual(q["scope"],"scope")
+        self.assertEqual(compact_controls({"presets":[{"id":"a"}]}),{"presets":[{"id":"a"}]})
     def test_variants(self):
         for variant in ("F00","M00"):
             self.assertEqual(validate_variant({"variant":variant,"note":"fixture"})["variant"],variant)

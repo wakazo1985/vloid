@@ -17,6 +17,8 @@ $env:UV_STATE_DIR = Join-Path $rt 'state'
 $env:UV_NO_CONFIG = '1'
 $env:UV_NO_MODIFY_PATH = '1'
 $env:PYTHONNOUSERSITE = '1'
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
 function Stage([string]$Message) {
     $line = "[{0}] {1}" -f [DateTimeOffset]::UtcNow.ToString('o'),$Message
     Write-Host $line
@@ -70,6 +72,9 @@ $py = Join-Path $rt 'ai-venv/Scripts/python.exe'
 Stage 'AI dependency install start'
 & $uv pip install --python $py 'pydantic-ai-slim[openai,mcp]==2.80.0' 'Pillow==11.3.0' 'psd-tools==1.27.0' 'scikit-image==0.25.2' 'jsonschema==4.25.1' 'psutil==7.2.2'
 if ($LASTEXITCODE) { throw 'AI dependencies failed' }
+Stage 'AI dependency import and MCP constructor check'
+& $py (Join-Path $r 'auto_generate.py') --check-imports
+if ($LASTEXITCODE) { throw 'AI dependency import check failed' }
 Stage 'VRM validation runtime setup start'
 & (Join-Path $r 'setup-vrm-check.ps1')
 if ($LASTEXITCODE) { throw 'VRM validation setup failed' }

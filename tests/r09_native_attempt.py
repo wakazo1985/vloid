@@ -24,9 +24,9 @@ def run():
                 state=jobs.get(ident)
                 stamp=(state.get("stage"),state.get("status"))
                 if stamp!=last:
-                    print(json.dumps(state,ensure_ascii=False),flush=True)
                     last=stamp
                     receipt["state"]=state;atomic_json(folder/"generation-attempt.json",receipt)
+                    print(json.dumps(state,ensure_ascii=True),flush=True)
                 if state["status"]!="running":break
                 time.sleep(2)
             if state["status"]!="success":raise RuntimeError("Actual generation failed: "+str(state.get("error")))
