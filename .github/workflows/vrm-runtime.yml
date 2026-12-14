@@ -7,6 +7,9 @@ on:
       - 'vrm-rig-check.mjs'
       - 'vrm-spring-check.mjs'
       - 'vrm-mesh-check.mjs'
+      - 'vrm-streaming-check.mjs'
+      - 'streaming_validation.py'
+      - 'tests/test_streaming_validation.py'
       - 'physics_repair.py'
       - 'runtime_validation.py'
       - 'tests/test_physics_repair.py'
@@ -52,6 +55,7 @@ jobs:
             runtime-report.json
             face-landmark-report.json
             stage12-face-evidence/*.png
+            stage12-streaming-evidence/*.png
   legacy:
     runs-on: ubuntu-24.04
     steps:
@@ -81,6 +85,7 @@ jobs:
           path: |
             legacy/runtime-report.json
             legacy/stage12-face-evidence/*.png
+            legacy/stage12-streaming-evidence/*.png
 
   all-dynamic-frames:
     strategy:
@@ -111,10 +116,43 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python -m pip install Pillow==11.3.0
+      - run: python -m unittest discover -s tests -p 'test_streaming_validation.py' -v
+      - name: Validate streaming render evidence and format
+        run: python -c 'import json; from streaming_validation import verify_streaming_evidence; print(verify_streaming_evidence(".",json.load(open("full-report.json",encoding="utf8")), ${{ matrix.version }}))'
       - name: Verify complete per-pair and self-mesh evidence
         run: python -c 'import json; from runtime_validation import verify_full_mesh_evidence; print(verify_full_mesh_evidence(json.load(open("full-report.json",encoding="utf8"))))'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: full-runtime-vrm${{ matrix.version }}
-          path: full-report.json
+          path: |
+            full-report.json
+            stage12-streaming-evidence/*.png
+
+  negative-loader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - run: npm install --no-audit --no-fund --save-exact three@0.186.0 @pixiv/three-vrm@3.6.1 playwright@1.56.1 three-mesh-bvh@0.9.8
+      - run: npx playwright install --with-deps chromium
+      - name: Reject corrupt and non-VRM files with diagnostic evidence
+        run: |
+          node --input-type=module -e 'import fs from "node:fs"; fs.writeFileSync("bad.vrm","broken"); fs.writeFileSync("plain.vrm",JSON.stringify({asset:{version:"2.0"},scenes:[{}],scene:0}));'
+          for file in bad plain; do
+            if node vrm-runtime-check.mjs "${file}.vrm" "${file}-report.json" full >"${file}.log" 2>&1; then echo "Unexpected success: $file"; exit 1; fi
+            node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";import {createHash} from "node:crypto";const f=process.argv[1];const r=JSON.parse(fs.readFileSync(f+"-report.json"));assert.equal(r.passed,false);assert.equal(r.sha256,createHash("sha256").update(fs.readFileSync(f+".vrm")).digest("hex"));assert.ok(r.error&&r.stack);' "$file"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: invalid-vrm-loader-evidence
+          path: |
+            bad-report.json
+            plain-report.json
+            bad.log
+            plain.log
