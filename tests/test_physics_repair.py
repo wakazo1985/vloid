@@ -5,6 +5,18 @@ def report(clear,rot=.2,stiffness=None):
     if stiffness is None:stiffness=.6 if clear else .5
     return {"passed":True,"rig":{"passed":True},"spring":{"collision_status":"no_penetration_over_1mm_observed" if clear else "penetration_observed","joints":[{"index":0,"name":"hair","motion":"observed","finite":True,"settled":True,"max_rotation":rot,"settings":{"stiffness":stiffness,"drag":.4}}]},"mesh_intersections":{"status":"no_intersections_at_sampled_frames","errors":[],"pairs":[]}}
 
+def full_evidence(r):
+    # Synthetic complete report domain for API-contract fixtures, not a model test.
+    r["mode"]="physics-full";r["spring"]["mesh_sampling"]="all_240_frames_per_driver"
+    frames=[{"driver":"neutral","frame":0,"mode":"dynamic"}]+[{"driver":d,"frame":i,"mode":"dynamic"} for d in ("head","spine","hips") for i in range(240)]
+    exported=r.get("export_inventory",{}).get("meshes")
+    inventory=[{"index":m["index"],"spring_influenced":bool(m["joint_keys"])} for m in exported] if exported else [{"index":0,"spring_influenced":True}]
+    moving={m["index"] for m in inventory if m["spring_influenced"]}
+    r["mesh_intersections"].update(frames=frames,inventory=inventory,
+        pairs=[{"a":a["index"],"b":b["index"],"samples":721,"neutral":False,"new_intersection_samples":0,"observations":[{**f,"hit":False} for f in frames]} for a in inventory for b in inventory if a["index"]<b["index"] and (a["index"] in moving or b["index"] in moving)],
+        self_intersections=[{"index":i,"samples":721,"neutral":False,"new_intersection_samples":0} for i in sorted(moving)])
+    return r
+
 class RepairTests(unittest.IsolatedAsyncioTestCase):
     async def test_reject_then_accept_without_retaining_bad_trial(self):
         state=[];records=[]
@@ -175,6 +187,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                     # Match the real loader: mapping has no rig or collision results.
                     if argv[-1]=="mapping":
                         r={"passed":True,"sha256":r["sha256"],"mode":"mapping","spring":{"joints":[{"index":j["index"],"name":j["name"],"child":j.get("child"),"settings":j["settings"]}]}}
+                    else:full_evidence(r)
                     dest.write_text(json.dumps(r),encoding="utf8")
                     return SimpleNamespace(returncode=0)
                 with patch("physics_repair.collect",collect),patch("physics_repair.subprocess.run",run):
@@ -392,6 +405,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
                     r["export_inventory"]={"joints":joints,"meshes":meshes}
                     if argv[-1]=="mapping":
                         r={"passed":True,"sha256":r["sha256"],"mode":"mapping","export_inventory":r["export_inventory"],"spring":{"joints":[{k:j[k] for k in ("index","name","child","settings")} for j in r["spring"]["joints"]]}}
+                    else:full_evidence(r)
                     dest.write_text(json.dumps(r),encoding="utf8");return SimpleNamespace(returncode=0)
                 with patch("physics_repair.collect",collect),patch("physics_repair.subprocess.run",run):
                     if fail:

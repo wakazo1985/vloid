@@ -113,3 +113,22 @@ class SelfCrossingTests(unittest.TestCase):
         for row in ({"neutral_crossing":True},{"proper_crossing_samples":1}):
             r=verify_mesh_quality({"status":"baseline_intersections_observed","errors":[],"pairs":[],"self_intersections":[{"index":0,"neutral":True,"new_intersection_samples":0,**row}]})
             self.assertFalse(r["passed"]);self.assertEqual(len(r["failed_self_intersections"]),1)
+
+
+class FullMeshCoverageTests(unittest.TestCase):
+    def test_frame_pair_and_self_coverage_must_be_complete(self):
+        import copy
+        from runtime_validation import verify_full_mesh_evidence
+        frames=[{"driver":"neutral","frame":0,"mode":"dynamic"}]+[{"driver":d,"frame":i,"mode":"dynamic"} for d in ("head","spine","hips") for i in range(240)]
+        report={"mode":"full","spring":{"mesh_sampling":"all_240_frames_per_driver"},"mesh_intersections":{"errors":[],"frames":frames,"inventory":[{"index":0,"spring_influenced":True},{"index":1,"spring_influenced":False}],"pairs":[{"a":0,"b":1,"samples":721,"neutral":False,"observations":[{**f,"hit":False} for f in frames]}],"self_intersections":[{"index":0,"samples":721,"neutral":False}]}}
+        self.assertEqual(verify_full_mesh_evidence(report)["dynamic_frames"],720)
+        for key in ("missing_frame","duplicate_frame","missing_pair","missing_self","short_pair","short_self","missing_observation"):
+            r=copy.deepcopy(report);m=r["mesh_intersections"]
+            if key=="missing_frame":m["frames"].pop()
+            elif key=="duplicate_frame":m["frames"].append(m["frames"][1])
+            elif key=="missing_pair":m["pairs"].clear()
+            elif key=="missing_self":m["self_intersections"].clear()
+            elif key=="short_pair":m["pairs"][0]["samples"]=720
+            elif key=="short_self":m["self_intersections"][0]["samples"]=720
+            elif key=="missing_observation":m["pairs"][0]["observations"].pop()
+            with self.subTest(key=key),self.assertRaises(RuntimeError):verify_full_mesh_evidence(r)

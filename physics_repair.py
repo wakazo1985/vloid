@@ -7,7 +7,7 @@ from assembly import status,hair_geometry,inventory
 from face_body_fit import payload,equal_value,save_json,number,list_domain
 from outfit_fit import scoped_parameters
 from native_output import check_file,digest,check_vroid
-from runtime_validation import verify_collider_quality,verify_mesh_quality,physics_export_signature
+from runtime_validation import verify_collider_quality,verify_mesh_quality,physics_export_signature,verify_full_mesh_evidence
 from native_validation import collect,same,native_hair_targets,CLOTHING_TYPES
 
 def quality(report):
@@ -436,6 +436,8 @@ async def repair_native_physics(call,root,out,lab,env,version):
         if data.get("sha256")!=proof["sha256"] or digest(path)!=proof["sha256"] or result.returncode not in (0,4):
             raise RuntimeError("Physics probe report identity or runtime failure")
         if result.returncode!=0 or data.get("passed") is not True:raise RuntimeError("Physics probe failed structural runtime checks")
+        if data.get("mode")!=mode:raise RuntimeError("Physics probe report mode differs")
+        if mode=="physics-full":verify_full_mesh_evidence(data)
         await status(call,token)
         # Preserve receipts and reports; remove only our verified probe file,
         # not the user's source or final output.

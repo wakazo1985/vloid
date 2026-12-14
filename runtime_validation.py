@@ -68,6 +68,49 @@ def verify_collider_quality(spring):
     return {"status":status,"failed_joints":failed,"mesh_collision":"unconfirmed",
             "passed":status not in ("penetration_observed","invalid") and not failed}
 
+def verify_full_mesh_evidence(report):
+    """Check the complete recorded measurement domain, not just frame labels.
+
+    A successful detector execution is not a collision-free certification.
+    """
+    if report.get("mode") not in ("physics-full","full") or report.get("spring",{}).get("mesh_sampling")!="all_240_frames_per_driver":
+        raise RuntimeError("Full physics measurement mode required")
+    mesh=report.get("mesh_intersections",{})
+    if mesh.get("errors")!=[]:raise RuntimeError("Mesh measurement errors or missing error record")
+    drivers=("head","spine","hips")
+    expected={("neutral",0,"dynamic")} | {(d,f,"dynamic") for d in drivers for f in range(240)}
+    def frame_key(f):
+        if type(f.get("frame")) is not int:raise RuntimeError("Invalid mesh frame index")
+        return (f.get("driver"),f["frame"],f.get("mode"))
+    frames=[frame_key(f) for f in mesh.get("frames",[])]
+    frame_set=set(frames)
+    if len(frames)!=len(frame_set) or {f for f in frames if f[2]=="dynamic"}!=expected or any(f[2] not in ("dynamic","control") or (f[2]=="control" and (f[0] not in drivers or not 0<=f[1]<240)) for f in frames):
+        raise RuntimeError("Missing, duplicate or unexpected full mesh frames")
+    inventory=mesh.get("inventory")
+    if not isinstance(inventory,list) or not inventory:
+        raise RuntimeError("Missing mesh measurement inventory")
+    if any(type(m.get("index")) is not int or type(m.get("spring_influenced")) is not bool for m in inventory):
+        raise RuntimeError("Invalid mesh measurement inventory")
+    ids=[m["index"] for m in inventory]
+    if ids!=list(range(len(ids))):raise RuntimeError("Invalid or duplicate mesh indices")
+    moving={m["index"] for m in inventory if m["spring_influenced"]}
+    expected_pairs={(a,b) for a in ids for b in ids if a<b and (a in moving or b in moving)}
+    pairs=mesh.get("pairs",[])
+    observed_pairs=[(p.get("a"),p.get("b")) for p in pairs]
+    if len(observed_pairs)!=len(set(observed_pairs)) or set(observed_pairs)!=expected_pairs:
+        raise RuntimeError("Missing, duplicate or unexpected mesh pair measurement")
+    self_rows=mesh.get("self_intersections",[])
+    self_ids=[p.get("index") for p in self_rows]
+    if len(self_ids)!=len(set(self_ids)) or set(self_ids)!=moving:
+        raise RuntimeError("Missing, duplicate or unexpected mesh self measurement")
+    for p in pairs+self_rows:
+        if p.get("samples")!=721 or type(p.get("neutral")) is not bool:
+            raise RuntimeError("Incomplete per-mesh dynamic measurements")
+    for p in pairs:
+        if [frame_key(f) for f in p.get("observations",[])]!=frames or any(type(f.get("hit")) is not bool for f in p.get("observations",[])):
+            raise RuntimeError("Incomplete per-pair frame observations")
+    return {"status":"observed","dynamic_frames":720,"neutral_frames":1,"control_frames":len(frames)-721,"pairs":len(pairs),"self_meshes":len(self_rows)}
+
 def verify_mesh_quality(mesh):
     status=mesh.get("status")
     if status not in ("no_cross_mesh_pairs","new_intersections_observed","baseline_intersections_observed","no_intersections_at_sampled_frames") or mesh.get("errors")!=[]:
@@ -278,7 +321,8 @@ def _verify_vrm_runtime(root,out,export_report,env):
     inventory=r["native_physics_inventory"]
     inventory.update(classify_target_coverage(inventory,r))
     no_collider=[]
-    full_frames=r["spring"].get("mesh_sampling")=="all_240_frames_per_driver" and all({f["frame"] for f in r["mesh_intersections"]["frames"] if f["driver"]==d and f["mode"]=="dynamic"}==set(range(240)) for d in ("head","spine","hips"))
+    r["full_mesh_evidence"]=verify_full_mesh_evidence(r)
+    full_frames=True
     for j in r["spring"].get("joints",[]):
         if j.get("collision_status")!="no_colliders":continue
         affected=next((x["meshes"] for x in r.get("spring_targets",{}).get("joint_targets",[]) if x["index"]==j["index"]),[])
