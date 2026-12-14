@@ -1,0 +1,94 @@
+name: R09 native generation attempt (Windows cloud)
+on:
+  push:
+    branches: [r09-preflight-verification]
+    paths: ['.github/workflows/r09-native-attempt.yml','tests/r09_native_attempt.py']
+  workflow_dispatch:
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record actual runner hardware
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path native-evidence | Out-Null
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize,FreePhysicalMemory | ConvertTo-Json | Set-Content native-evidence/os.json
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | ConvertTo-Json | Set-Content native-evidence/cpu.json
+          Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,AdapterRAM | ConvertTo-Json | Set-Content native-evidence/gpu.json
+          Get-Content native-evidence/gpu.json
+          Get-Content native-evidence/os.json
+      - name: Obtain official signed VRoid Studio 2.14.0
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $url = 'https://download.vroid.com/dist/VHpx0Opa4q/VRoidStudio-v2.14.0-win.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'VRoidStudio-v2.14.0-win.exe'
+          curl.exe --fail --location --retry 2 --max-time 540 $url --output $installer
+          if ($LASTEXITCODE -ne 0) { throw "Official installer download failed: $LASTEXITCODE" }
+          $sig=Get-AuthenticodeSignature -LiteralPath $installer
+          $hash=(Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          [ordered]@{url=$url;sha256=$hash;signature_status=[string]$sig.Status;signer=$sig.SignerCertificate.Subject} | ConvertTo-Json | Set-Content native-evidence/installer.json
+          Get-Content native-evidence/installer.json
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'pixiv') { throw 'Installer signature not verified' }
+          $target=Join-Path $env:RUNNER_TEMP 'vroid-official'
+          $log=Join-Path (Resolve-Path native-evidence).Path 'install.log'
+          $p=Start-Process -FilePath $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`" /LOG=`"$log`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited $($p.ExitCode)" }
+          $assembly=Join-Path $target 'GameAssembly.dll'
+          $exe=Join-Path $target 'VRoidStudio.exe'
+          if (!(Test-Path $assembly) -or !(Test-Path $exe)) { throw 'Expected official app files not found' }
+          $digest=(Get-FileHash -LiteralPath $assembly -Algorithm SHA256).Hash.ToLowerInvariant()
+          $meta=(Get-FileHash -LiteralPath (Join-Path $target 'VRoidStudio_Data/il2cpp_data/Metadata/global-metadata.dat') -Algorithm SHA256).Hash.ToLowerInvariant()
+          [ordered]@{assembly=$digest;metadata=$meta;version=(Get-Item $exe).VersionInfo.ProductVersion} | ConvertTo-Json | Set-Content native-evidence/installed-build.json
+          Get-Content native-evidence/installed-build.json
+          if ($digest -notin @('793eb5fcff3093f344ee930fbfa0c0796ed7780ac91c45bdb7ce6bd34d62fd3c','ed65ebbc1e806db635566347a9022b9577f6b3d373db128ea23f0e862e005296')) { throw 'Pinned upstream does not admit the installed build' }
+          if ($digest -eq 'ed65ebbc1e806db635566347a9022b9577f6b3d373db128ea23f0e862e005296' -and $meta -ne '5c018d995e25b59677c9c4bb9171746d742ca94d9ed9c236b972ebca65493b8e') { throw 'Pinned metadata differs' }
+          "VROID_TEST_SOURCE=$target" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Actual product setup and native lab preparation
+        shell: powershell
+        run: |
+          ./setup.ps1
+          ./setup-vroid.ps1 -Source $env:VROID_TEST_SOURCE
+      - name: Actual native MCP launch and read-only domains
+        shell: pwsh
+        timeout-minutes: 18
+        run: |
+          $up=(Resolve-Path engine/VRoid-Character-MCP).Path
+          $lab=(Resolve-Path engine/vroid-lab).Path
+          $dest=Join-Path (Resolve-Path native-evidence).Path 'native-domains.json'
+          $env:PATH=(Resolve-Path runtime/node-v22.16.0-win-x64).Path+';'+$env:PATH
+          $env:PYTHONNOUSERSITE='1'
+          Push-Location $up
+          try {
+            & ./.venv/Scripts/python.exe tools/check_native_domains.py --lab $lab --json $dest
+            if ($LASTEXITCODE -ne 0) { throw "Native domain check failed: $LASTEXITCODE" }
+          } finally { Pop-Location }
+          Get-Content $dest
+      - name: Actual local AI model and runtime setup
+        shell: powershell
+        timeout-minutes: 30
+        run: ./setup-ai.ps1
+      - name: Actual photo to native VROID and VRM through Jobs.start
+        shell: pwsh
+        timeout-minutes: 40
+        run: |
+          & ./runtime/venv/Scripts/python.exe tests/r09_native_attempt.py
+          exit $LASTEXITCODE
+      - name: Save native failure or generation evidence, not commercial installation files
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r09-native-attempt-evidence
+          path: |
+            native-evidence/
+            logs/
+            output/**/generation.log
+            output/**/job.json
+            output/**/stage*.json
+            output/**/evidence.json
+            output/**/native-log-manifest.json
+            output/**/ollama.log
+            output/**/ollama-session.jsonl
+          if-no-files-found: warn
