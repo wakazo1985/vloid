@@ -266,7 +266,7 @@ class RepairTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(options),6)
         state={"accessories":{"x":{ident:[0,0,0]}}}
         self.assertEqual(expected_native_state(state,options[0],"new")["accessories"]["x"][ident],[-.005,0,0])
-        a=report(False);b=report(True)
+        a=report(False);b=report(True,stiffness=.5)
         a["export_inventory"]={"joints":[{"key":"j","index":0}],"meshes":[{"key":"m","index":0,"bones":["j"],"joint_keys":["j"],"vertices":3,"rest_world_sha256":"a"}]}
         import copy
         b["export_inventory"]=copy.deepcopy(a["export_inventory"])

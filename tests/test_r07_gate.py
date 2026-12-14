@@ -143,3 +143,21 @@ class ColliderIdentityTests(unittest.TestCase):
         for group,key,value in (("joints","collider_groups",["sphere-b"]),("joints","center","other"),("meshes","skin_sha256","other"),("meshes","topology_sha256","other")):
             b=copy.deepcopy(a);b["export_inventory"][group][0][key]=value
             with self.subTest(key=key),self.assertRaises(RuntimeError):verify_final_physics_signature(trial,b)
+
+
+class RigidHairEvidenceTests(unittest.TestCase):
+    def test_only_isolated_head_rigid_hair_without_native_spring_owner_is_exempt(self):
+        import copy
+        from runtime_validation import classify_target_coverage
+        target={"kind":"hair_geometry","id":"t/g","category":"HairFront","native":{"transferable_id":"t"},"status":"static_export_evidence","runtime_meshes":[0],"runtime_joints":[],"static_evidence":{"isolated_removal_restored":True,"rigid_humanoid_role":"head","rigid_humanoid_binding":"head/path"}}
+        inv={"native_targets":[copy.deepcopy(target)],"hair_physics_categories":["HairFront"],"static_exemptions":[]}
+        result=classify_target_coverage(inv,{"spring":{"joints":[]}})
+        self.assertEqual(result["unresolved_targets"],[]);self.assertEqual(inv["native_targets"][0]["status"],"static_verified");self.assertEqual(len(inv["static_exemptions"]),1)
+        for fault in ("missing_category","not_head","not_restored","has_spring_owner"):
+            t=copy.deepcopy(target);i={"native_targets":[t],"hair_physics_categories":["HairFront"],"static_exemptions":[]}
+            if fault=="missing_category":i["hair_physics_categories"]=[]
+            elif fault=="not_head":t["static_evidence"]["rigid_humanoid_role"]="hips"
+            elif fault=="not_restored":t["static_evidence"]["isolated_removal_restored"]=False
+            else:i["native_targets"].append({"kind":"hair","category":"HairFront","id":"t/b","bone_count":2,"status":"unmapped"})
+            with self.subTest(fault=fault):
+                self.assertTrue(classify_target_coverage(i,{"spring":{"joints":[]}})["unresolved_targets"]);self.assertNotEqual(t["status"],"static_verified")

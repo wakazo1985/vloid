@@ -146,7 +146,7 @@ def native_physics_inventory(native,spring,exported_targets=None):
     elif before.get("group_counts"):
         targets.append({"kind":"clothing_inventory_unknown","group_counts":before["group_counts"],"status":"unclassified"})
     return {"status":"unconfirmed","native_targets":targets,"exported_chains":spring.get("chains",[]),
-            "static_exemptions":[],"exported_target_associations":exported_targets or {},"reason":"Native-to-export identity and mesh collision evidence required"}
+            "static_exemptions":[],"hair_physics_categories":sorted(before.get("hair_physics",{})),"exported_target_associations":exported_targets or {},"reason":"Native-to-export identity and mesh collision evidence required"}
 
 def compare_native_weighted_bones(native,export):
     nodes={n["id"]:n for n in native.get("nodes",[])}
@@ -193,7 +193,20 @@ def classify_target_coverage(inventory,report):
         if t["kind"]=="hair_geometry" and t.get("status")=="static_export_evidence":
             native=t.get("native",{});transferable=native.get("transferable_id")
             related=[h for h in targets if h["kind"]=="hair" and h.get("category")==t.get("category") and isinstance(transferable,str) and h["id"].startswith(transferable+"/")]
+            evidence=t.get("static_evidence",{})
             if related:t["status"]="static_conflicts_with_native_spring_owner"
+            elif (isinstance(transferable,str) and transferable and
+                  t.get("category") in inventory.get("hair_physics_categories",[]) and
+                  evidence.get("isolated_removal_restored") is True and
+                  evidence.get("rigid_humanoid_role")=="head" and
+                  evidence.get("rigid_humanoid_binding") and t.get("runtime_meshes") and
+                  t.get("runtime_joints")==[]):
+                # Positive rigid head construction and verified absence of a
+                # native spring owner in the enumerated category. No length
+                # heuristic, no removal of springs and no guess at author intent.
+                t["status"]="static_verified"
+                evidence["intent"]="native_ungrouped_rigid_head_construction"
+                inventory.setdefault("static_exemptions",[]).append({"kind":t["kind"],"id":t["id"],**evidence})
             else:t["status"]="static_intent_unconfirmed"
         if t.get("status")=="observed_control_response":
             indices=t.get("runtime_joints",[])
@@ -300,6 +313,9 @@ def _verify_vrm_runtime(root,out,export_report,env):
                         if not item["joint_keys"]:
                             target["static_evidence"]={"reason":"Exact native target removal eliminated only non-spring-influenced geometry; all remaining export identities and checkpoint restoration verified","intent":"not_established"}
                             rigid=[mesh_by_key[k].get("rigid_humanoid_binding") for k in item["mesh_keys"]]
+                            roles=[mesh_by_key[k].get("rigid_humanoid_role") for k in item["mesh_keys"]]
+                            if rigid and all(rigid) and len(set(rigid))==1 and roles and all(roles) and len(set(roles))==1:
+                                target["static_evidence"].update(isolated_removal_restored=True,rigid_humanoid_binding=rigid[0],rigid_humanoid_role=roles[0])
                             # A single common humanoid attachment on every
                             # removed mesh is positive evidence of a rigid item.
                             if kind in ("clothing_item","accessory") and rigid and all(rigid) and len(set(rigid))==1:

@@ -70,7 +70,8 @@ try {
    vrm.scene.updateMatrixWorld(true);
    const {canonicalSkinData}=await import('/rig-check.mjs');
    const rows=[],boneRows=new Map();
-   const humanoidRaw=new Set(Object.values(vrm.humanoid.rawHumanBones).map(x=>x.node));
+   const humanoidRoles=new Map(Object.entries(vrm.humanoid.rawHumanBones).map(([role,x])=>[x.node,role]));
+   const humanoidRaw=new Set(humanoidRoles.keys());
    const objects=[];vrm.scene.traverse(o=>{if(o.isMesh&&o.geometry?.attributes?.position)objects.push(o);});
    const jointByBone=new Map();
    for(const [index,j] of jointObjects.entries()){const ids=jointByBone.get(j.bone)||[];ids.push(jointIdentities[index].key);jointByBone.set(j.bone,ids);}
@@ -103,7 +104,7 @@ try {
      if(!row.ancestors.length)for(let q=bone.parent;q&&q!==vrm.scene;q=q.parent)row.ancestors.push(exportPath(q));
      row.mesh_indices.push(index);boneRows.set(bone,row);
     }
-    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,topology_sha256:topologyHash,skin_sha256:skinHash,rest_world_sha256:worldHash,rigid_humanoid_binding:rigidBone?exportPath(rigidBone):null,bones:canonical.bones,ambiguous_bone_paths:canonical.ambiguous,joint_keys:[...used].sort()});
+    rows.push({index,key:exportPath(o),name:o.name,vertices:p.count,geometry_sha256:hex,topology_sha256:topologyHash,skin_sha256:skinHash,rest_world_sha256:worldHash,rigid_humanoid_binding:rigidBone?exportPath(rigidBone):null,rigid_humanoid_role:rigidBone?humanoidRoles.get(rigidBone):null,bones:canonical.bones,ambiguous_bone_paths:canonical.ambiguous,joint_keys:[...used].sort()});
    }
    return {joints:jointIdentities,meshes:rows,weighted_bones:[...boneRows.values()]};
   }
