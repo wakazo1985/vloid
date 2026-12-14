@@ -1,0 +1,79 @@
+name: Roadmap enforcement
+on:
+  push:
+  pull_request:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Phase to close or enter
+        required: true
+        default: R10
+        type: choice
+        options: [R01,R02,R03,R04,R05,R06,R07,R08,R09,R10]
+      action:
+        description: Requested transition
+        required: true
+        default: complete
+        type: choice
+        options: [complete,advance]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trusted-scope:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Inspect candidate as Git data, never execute candidate code
+        env:
+          CANDIDATE: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          git fetch origin "refs/pull/$PR_NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+          python roadmap_gate.py scope --ref "$CANDIDATE"
+          git diff --exit-code HEAD "$CANDIDATE" -- roadmap_gate.py tests/test_roadmap_gate.py .github/workflows/roadmap-enforcement.yml
+  scope-integrity:
+    if: github.event_name != 'pull_request_target'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python roadmap_gate.py scope
+      - run: python -m unittest discover -s tests -p 'test_roadmap_gate.py' -v
+  completion-gate:
+    runs-on: ubuntu-24.04
+    needs: scope-integrity
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Reject incomplete stages and attempted progression
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GATE_STAGE: ${{ inputs.stage || 'R10' }}
+          GATE_ACTION: ${{ inputs.action || 'complete' }}
+        run: python roadmap_gate.py "$GATE_ACTION" --stage "$GATE_STAGE" --output roadmap-gate-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roadmap-gate-report
+          path: roadmap-gate-report.json
+          if-no-files-found: warn
