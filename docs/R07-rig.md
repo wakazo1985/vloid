@@ -81,3 +81,6 @@ Individual bones: ±0.25/0.5 rad across three axes, with all affected vertices a
 
 ## End-to-end native API fixture
 Run actual repair_native_physics production control flow with simulated native calls, verified checkpoint files, exact clothing removal, accessory removal, hair-node removal, fresh model tokens and export identity restoration after every probe. Also inject clothing removal failure after mutation and confirm original checkpoint restoration. This is a contract and rollback fixture, not actual VRoid execution. Latest CI must confirm the fixture.
+
+## 2026-12-14 additional execution-path and measurement fixes
+Four code commits after ee45ea42: feba1463 (full physics repeat instead of mapping-only result); f0cdfd54 (strict self-crossing despite neutral contact); 6176d064 (exact full-frame/mesh pair/self coverage validation at both native probe and final gates); 7f59feb5 (revisit retained controls with reversible ordered values). See docs/R07-issues.md for exact CI receipts and status. No new physics solver; use pinned native API, Three.js and three-mesh-bvh. Native VRoid execution is still unverified; the tests do not establish completed repair of a user-generated model. R07 remains open.
