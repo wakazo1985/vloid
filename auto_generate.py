@@ -197,6 +197,8 @@ async def generate(image, out, host, version=1):
         if accessory_report["status"]!="accessory_reviewed":
             raise RuntimeError("Accessory review incomplete")
         progress("11","10")
+        from physics_repair import repair_native_physics
+        await repair_native_physics(native_call,ROOT,out,LAB,env,version)
         from native_output import export_pair,inspect_vrm
         export_report=await export_pair(native_call,out,LAB,
             lambda path,allow:inspect_vrm(path,UP,out,env,allow),version=version)

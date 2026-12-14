@@ -5,7 +5,7 @@ separately, never considered proven by a syntax-only check.
 import ast,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-FILES=("face_body_fit.py","hair_fit.py","hair_detail.py","outfit_fit.py","texture_fit.py","texture_detail.py","hand_nail.py","assembly.py","review_fit.py","appearance_fit.py","raster_review.py","accessory_review.py","native_output.py","native_validation.py","cold_validation.py")
+FILES=("face_body_fit.py","hair_fit.py","hair_detail.py","outfit_fit.py","texture_fit.py","texture_detail.py","hand_nail.py","assembly.py","review_fit.py","appearance_fit.py","raster_review.py","accessory_review.py","native_output.py","native_validation.py","cold_validation.py","physics_repair.py")
 def audit(root=ROOT):
     root=Path(root)
     catalog=json.loads((root/"docs/03-tool-catalog.json").read_text(encoding="utf8"))

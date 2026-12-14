@@ -35,6 +35,33 @@ def param_values(rows,domain):
                 raise RuntimeError("Native parameter outside declared range: "+k)
     return result
 
+CLOTHING_TYPES={"TransferableGroupType.N00.Level1."+x for x in ("Tops","Bottoms","Onepiece","Shoes","Socks","InnerTop","InnerBottom","ClothingSet","AccessoryArm","AccessoryNeck")}
+
+async def native_hair_targets(call,token):
+    r=checked(await call("list_hair_groups",{"expected_model":token}),token)
+    result=[]
+    for g in r["groups"]:
+        scope,category,owner=g.get("scope"),g.get("category"),g.get("owner")
+        if not isinstance(scope,str) or not scope or not isinstance(category,str) or not isinstance(owner,dict) or not owner.get("id"):
+            raise RuntimeError("Native hair geometry identity missing")
+        result.append({k:g[k] for k in ("scope","category","type","transferable_id","group_id","strand_count") if k in g}|{"owner_id":owner["id"]})
+    if len({g["scope"] for g in result})!=len(result):raise RuntimeError("Duplicate native hair geometry scope")
+    return sorted(result,key=lambda g:g["scope"])
+
+async def hair_guide_controls(call,token,targets):
+    result={}
+    for cat in sorted({g["category"] for g in targets}):
+        nodes=checked(await call("list_hair_nodes",{"category":cat}),token)["nodes"]
+        roots=[n["id"] for n in nodes if n.get("parent") is None]
+        for g in targets:
+            if g["category"]!=cat or roots.count(g["scope"])!=1:continue
+            scope=g["scope"]
+            rows=await scoped_parameters(call,token,"hair",scope,cat)
+            prefix="hair/"+scope+"/guide/"
+            exact=[p for p in rows if (p.get("id")==prefix+"Position" and p.get("units")=="meters" or p.get("id")==prefix+"Scale") and p.get("type")=="vector3" and p.get("editable") is True and p.get("persistent") is not False]
+            if exact:result[scope]={"category":cat,"parameters":param_values(exact,"hair_guide")}
+    return result
+
 async def collect(call,token):
     exp=checked(await call("list_expressions",{}),token)["expressions"]
     ids=unique_rows(exp,"id")
@@ -60,9 +87,14 @@ async def collect(call,token):
     acc=unique_rows(accessories,"id")
     if len(acc)!=len(accessories):raise RuntimeError("Ambiguous accessory")
     accvals={k:param_values(await scoped_parameters(call,token,"accessories",k),"accessories") for k in sorted(acc)}
-    return {"shape":await snapshot(call,token),"group_counts":type_counts(await inventory(call,token)),
+    groups=await inventory(call,token)
+    worn=[{"id":g["id"],"type":g["type"],"removable":g.get("removable") is True} for g in groups if g.get("active_leaf") is True and g["type"] in CLOTHING_TYPES]
+    targets=await native_hair_targets(call,token)
+    return {"shape":await snapshot(call,token),"group_counts":type_counts(groups),
+            "hair_targets":targets,"hair_guides":await hair_guide_controls(call,token,targets),"worn_clothing":sorted(worn,key=lambda g:g["id"]),
             "hair":hair,"expressions":expressions,"hair_physics":bones,"accessories":accvals,
-            "general":param_values(await list_domain(call,"general",token),"general")}
+            "general":param_values(await list_domain(call,"general",token),"general"),
+            "clothing_positions":param_values([p for p in await list_domain(call,"clothing",token) if p.get("id","").endswith("/position") and p.get("type")=="vector3"],"clothing_positions")}
 
 async def body_reference(call,token,out,lab,tag):
     r=checked(await call("capture_body_reference",{"expected_model":token,"label":tag}),token)
