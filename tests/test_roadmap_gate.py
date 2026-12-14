@@ -38,6 +38,23 @@ class GateTests(unittest.TestCase):
         self.assertTrue(g.decision(rows,"R10","complete")["allowed"])
         rows[2]["status"]="unverified"
         self.assertFalse(g.decision(rows,"R04","advance")["allowed"])
+    def test_repair_delta_and_first_blocked(self):
+        rows=self.checks()
+        self.assertEqual(g.progress(rows)["first_blocked_stage"],"R06")
+        self.assertEqual(g.progress(rows)["completed_through"],"R05")
+        prev={"checks":[g.verdict("R06","mouth-region-proxy","pass","false claim"),g.verdict("R07","07-01","fail","old")]}
+        delta=g.repair_delta(rows,prev)
+        self.assertIn(["R06","mouth-region-proxy"],delta["new_blockers"])
+        self.assertIn(["R07","07-01"],delta["resolved"])
+        self.assertFalse(g.decision(rows,"R09","complete")["allowed"])
+    def test_current_revision_missing_or_changed_verifier(self):
+        rid,name=g.RUNS["R02"][0]
+        with patch("roadmap_gate.git_text",return_value="same"),patch("roadmap_gate.api",return_value={"workflow_runs":[]}):
+            self.assertEqual(g.current_run(rid,name,"new-sha")[0],"unverified")
+        with patch("roadmap_gate.git_text",side_effect=["changed","original"]):
+            self.assertEqual(g.current_run(rid,name,"new-sha")[0],"unverified")
+        with patch("roadmap_gate.git_text",return_value="same"),patch("roadmap_gate.api",return_value={"workflow_runs":[{"head_sha":"other","workflow_id":g.WORKFLOWS[rid][0],"name":name,"event":"push"}]}):
+            self.assertEqual(g.current_run(rid,name,"new-sha")[0],"unverified")
     def test_actual_ci_identity(self):
         rid,name=g.RUNS["R02"][0]
         data={"id":rid,"name":name,"head_sha":g.BASE,"repository":{"full_name":g.REPO},"status":"completed","conclusion":"success"}
