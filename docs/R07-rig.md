@@ -84,3 +84,11 @@ Run actual repair_native_physics production control flow with simulated native c
 
 ## 2026-12-14 additional execution-path and measurement fixes
 Four code commits after ee45ea42: feba1463 (full physics repeat instead of mapping-only result); f0cdfd54 (strict self-crossing despite neutral contact); 6176d064 (exact full-frame/mesh pair/self coverage validation at both native probe and final gates); 7f59feb5 (revisit retained controls with reversible ordered values). See docs/R07-issues.md for exact CI receipts and status. No new physics solver; use pinned native API, Three.js and three-mesh-bvh. Native VRoid execution is still unverified; the tests do not establish completed repair of a user-generated model. R07 remains open.
+
+## 2026-12-14 R07 ロードマップ規定の自動検証結果
+対象コード: 15381c03f00f8910e9722e205037e44a496c6db4。
+- 0c58a628: 髪ガイド・装飾のネイティブ拡縮、衣装・装飾の範囲付き形状制御、トポロジー・ウェイト・コライダー形状/所属の照合を追加。
+- 15381c03: 形状変更のみの回帰試験入力を修正。頭部に剛体固定され、ネイティブ骨グループが存在せず、個別除去・復元が確認された髪だけを静的対象として分類する経路を実装。
+- 外部ランタイム全ジョブ 49197425205 合格。VRM0/1で動的720フレーム＋中立1フレームを網羅。VRM0: 124対象ペア・8自己交差対象、VRM1: 23対象ペア・2自己交差対象。両モデルで構造・駆動、非有限値0・新規三角形面積崩壊0を確認。公開モデルの既存/動的貫通は検出されたままであり、無貫通とは判定しない。
+- 両OS契約 49197425194、Windows GUIビルド 49197425232、詳細診断 49197425271 合格。全体回帰 49197425227 のR07ゲート・物理修正試験も合格。全体回帰の残りは確認時点で実行中。
+- 元ロードマップのR07合格条件（規格/構造と駆動試験、非有限値・変形破綻なし）は上記自動検証範囲で達成。実生成のネイティブ対応・貫通解消・映像・実機受入れは既存R09条件に従い未検証のまま維持する。任意形状への無制限な修正能力、開放面の内部定義、解剖学的上限の認定は今回の試験から主張しない。未確認モデルの出力合格判定は従来通り拒否する。固定30項目の未検証・制約は消去しない。

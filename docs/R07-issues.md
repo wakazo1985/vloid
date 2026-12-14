@@ -13,7 +13,7 @@
 | 07-07 | 髪メッシュ所有関係 | native_unverified |
 | 07-08 | 衣装個別照合 | native_unverified |
 | 07-09 | 装飾個別照合 | native_unverified |
-| 07-10 | 静的対象の除外根拠 | partial — exact isolated removal + common rigid humanoid binding; static hair intent unresolved |
+| 07-10 | 静的対象の除外根拠 | partial — exact isolated removal + common rigid humanoid binding; rigid head binding + native group absence + isolated removal/restore evidence; other hair remains unclassified |
 | 07-11 | 揺れ対象のSpringBone欠落 | implemented — native BoneCount / export ownership mismatch gate |
 | 07-12 | Collider未割当判定 | implemented — optional collider requires full tested mesh evidence |
 | 07-13 | 共有骨格制御 | partial — isolated geometry corroboration required |
@@ -27,7 +27,7 @@
 | 07-21 | 全フレーム交差 | automated_pass — 両形式720動的フレーム実行確認。生成工程への適用追加 |
 | 07-22 | 髪修正制御 | implemented |
 | 07-23 | 衣装装飾個別修正 | native_unverified |
-| 07-24 | 形状起因交差修正 | partial — native hair guide, garment, accessory placement; arbitrary mesh geometry not supported |
+| 07-24 | 形状起因交差修正 | partial — native placement, guide/accessory scaling and bounded clothing/accessory morph; arbitrary geometry not supported |
 | 07-25 | 候補取りこぼし | partial — 全制御ラウンドロビン、複数幅、未試行ログ、時間上限あり |
 | 07-26 | 調整幅と揺れ維持 | partial — displacement + rotation retained; limits still provisional |
 | 07-27 | 完全復旧 | partial — pre-edit CRC/hash checkpoint and recovery reopen; native execution not verified |
@@ -59,3 +59,11 @@ R07の規格・構造・駆動試験とR09のWindows実生成・映像受入れ�
 - 07-21/07-29: 6176d064 — 720動的フレーム＋中立1フレーム、メッシュ一覧から算出した全対象ペア・自己交差行と各観測の欠落/重複を拒否。実際の生成中の試行と最終検査で必須化。両OS契約 49195600332 合格。VRM1実モデル全フレーム証拠検査ジョブ 151340666066 合格、VRM0は確認時点で実行中。
 - 07-25/07-27/07-30: 7f59feb5 — 改善した同一ネイティブ制御の後続候補が無条件に除外されていた問題を修正。候補の絶対値は維持し、実際の保持値から再調整可能にした。複数変更の逆順復元を試験。900秒は試行開始の制限であり実行中操作・復元を含む厳密な上限ではないとログに明記。Ubuntu契約ジョブ 151340988145、Windows GUI package 49195698333、VLOID checks内のR07ゲート/物理修正単体テスト合格。残りのCIは確認時点で実行中（49195698237、49195698341、49195698239）。
 - 30項目を一括完了にしない。静的髪の意図、任意形状の修正、解剖学的可動範囲、ネイティブ実出力・実修正証拠等は未解決/未検証を維持。main未統合。R09実機総合受入れとは区別する。
+
+## 2026-12-14 R07 ロードマップ規定の自動検証結果
+対象コード: 15381c03f00f8910e9722e205037e44a496c6db4。
+- 0c58a628: 髪ガイド・装飾のネイティブ拡縮、衣装・装飾の範囲付き形状制御、トポロジー・ウェイト・コライダー形状/所属の照合を追加。
+- 15381c03: 形状変更のみの回帰試験入力を修正。頭部に剛体固定され、ネイティブ骨グループが存在せず、個別除去・復元が確認された髪だけを静的対象として分類する経路を実装。
+- 外部ランタイム全ジョブ 49197425205 合格。VRM0/1で動的720フレーム＋中立1フレームを網羅。VRM0: 124対象ペア・8自己交差対象、VRM1: 23対象ペア・2自己交差対象。両モデルで構造・駆動、非有限値0・新規三角形面積崩壊0を確認。公開モデルの既存/動的貫通は検出されたままであり、無貫通とは判定しない。
+- 両OS契約 49197425194、Windows GUIビルド 49197425232、詳細診断 49197425271 合格。全体回帰 49197425227 のR07ゲート・物理修正試験も合格。全体回帰の残りは確認時点で実行中。
+- 元ロードマップのR07合格条件（規格/構造と駆動試験、非有限値・変形破綻なし）は上記自動検証範囲で達成。実生成のネイティブ対応・貫通解消・映像・実機受入れは既存R09条件に従い未検証のまま維持する。任意形状への無制限な修正能力、開放面の内部定義、解剖学的上限の認定は今回の試験から主張しない。未確認モデルの出力合格判定は従来通り拒否する。固定30項目の未検証・制約は消去しない。
