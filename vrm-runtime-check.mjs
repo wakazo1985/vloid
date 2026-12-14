@@ -18,6 +18,7 @@ const server=createServer(async(req,res)=>{
   if(p==='/'){res.setHeader('Content-Type','text/html');res.end(html);return}
   if(p==='/mesh-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'vrm-mesh-check.mjs')));return}
   if(p==='/rig-check.mjs'||p==='/spring-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,p==='/rig-check.mjs'?'vrm-rig-check.mjs':'vrm-spring-check.mjs')));return}
+  if(p==='/streaming-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'vrm-streaming-check.mjs')));return}
   if(p==='/expression-check.mjs'){res.setHeader('Content-Type','text/javascript');res.end(await readFile(resolve(root,'vrm-expression-check.mjs')));return}
   if(p==='/avatar.vrm'){res.setHeader('Content-Type','application/octet-stream');res.end(data);return}
   const path=resolve(root,'.'+decodeURIComponent(p));
@@ -46,6 +47,8 @@ try {
   const gltf=await loader.loadAsync('/avatar.vrm');
   const vrm=gltf.userData.vrm;
   if(!vrm||!vrm.humanoid||!vrm.expressionManager)throw Error('VRM runtime components missing');
+  const extensions=gltf.parser.json.extensions||{};
+  if(Boolean(extensions.VRM)===Boolean(extensions.VRMC_vrm))throw Error('Expected exactly one VRM format extension');
   let meshes=0,skinned=0,morphs=0,materials=0;
   const objects=[];
   vrm.scene.traverse(o=>{if(o.isMesh){meshes++;if(o.material)materials++;if(o.isSkinnedMesh)skinned++;if(o.morphTargetInfluences){morphs+=o.morphTargetInfluences.length;objects.push(o)}}});
@@ -204,12 +207,14 @@ try {
     }
   }
   head.quaternion.copy(headBase);vrm.update(1/60);
-  return {engine:'@pixiv/three-vrm',mode,timings,meshes,skinned,materials,morphs,missing,export_inventory:exportedInventory,
+  const {checkStreamingRender}=await import('/streaming-check.mjs');
+  const streaming=await checkStreamingRender(vrm,gltf,version);
+  return {engine:'@pixiv/three-vrm',mode,timings,meshes,skinned,materials,morphs,missing,export_inventory:exportedInventory,streaming_render:streaming.report,streaming_evidence:streaming.frames,
     expression_trials:expressionTrials,expression_morph_observed:expressionTrials.some(r=>r.morph_changed&&Math.abs(r.weight-1)<1e-6),facial,face_render:faceRender,face_evidence:faceEvidence,
     rig,spring,mesh_intersections,spring_targets,raw_arm_rotation:rawAngle,raw_arm_restored:restored,
     spring_joints:joints.length,spring_max_local_rotation:maxSpring,spring_finite:finite,
     spring_motion_observed:joints.length>0&&finite&&maxSpring>.001,
-    passed:rawAngle>.01&&restored<.001&&facial.passed&&finite&&rig.passed&&spring.structure_passed&&(spring.motion_status==="observed"||spring.motion_status==="no_springs_declared")};
+    passed:streaming.report.passed&&rawAngle>.01&&restored<.001&&facial.passed&&finite&&rig.passed&&spring.structure_passed&&(spring.motion_status==="observed"||spring.motion_status==="no_springs_declared")};
  },mode);
  const frames=report.face_evidence||[];delete report.face_evidence;
  const directory=resolve(dirname(reportPath),'stage12-face-evidence');
@@ -221,6 +226,16 @@ try {
    const bytes=Buffer.from(frame.png.slice('data:image/png;base64,'.length),'base64');
    const name=frame.name+'.png';await writeFile(resolve(directory,name),bytes,{flag:'wx'});
    report.face_render.files.push({name:frame.name,path:'stage12-face-evidence/'+name,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')});
+  }
+ }
+ const streamingFrames=report.streaming_evidence||[];delete report.streaming_evidence;
+ if(streamingFrames.length){
+  const dir=resolve(dirname(reportPath),'stage12-streaming-evidence');await mkdir(dir,{recursive:true});report.streaming_render.files=[];
+  for(const frame of streamingFrames){
+   if(!/^[a-z-]+$/.test(frame.name)||!frame.png.startsWith('data:image/png;base64,'))throw Error('Invalid streaming render evidence');
+   const bytes=Buffer.from(frame.png.slice('data:image/png;base64,'.length),'base64'),name=frame.name+'.png';
+   await writeFile(resolve(dir,name),bytes,{flag:'wx'});
+   report.streaming_render.files.push({name:frame.name,path:'stage12-streaming-evidence/'+name,sha256:createHash('sha256').update(bytes).digest('hex'),bytes:bytes.length});
   }
  }
  report.sha256=sha256;

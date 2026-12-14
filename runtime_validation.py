@@ -265,7 +265,7 @@ def _verify_vrm_runtime(root,out,export_report,env):
     if digest(vrm)!=expected:raise RuntimeError("Exported VRM hash mismatch")
     dest=root/"runtime/vrm-check";node=root/"runtime/node-v22.16.0-win-x64/node.exe"
     script=dest/"vrm-runtime-check.mjs";report=out/"stage12-vrm-runtime.json"
-    if not all(p.is_file() for p in (node,script,dest/"vrm-expression-check.mjs",dest/"vrm-rig-check.mjs",dest/"vrm-spring-check.mjs",dest/"vrm-mesh-check.mjs")):raise RuntimeError("Local VRM runtime setup missing")
+    if not all(p.is_file() for p in (node,script,dest/"vrm-expression-check.mjs",dest/"vrm-rig-check.mjs",dest/"vrm-spring-check.mjs",dest/"vrm-mesh-check.mjs",dest/"vrm-streaming-check.mjs")):raise RuntimeError("Local VRM runtime setup missing")
     if report.exists():raise RuntimeError("Runtime report already exists")
     with (out/"stage12-vrm-runtime.log").open("wb") as log:
         subprocess.run([str(node),str(script),str(vrm),str(report),"full"],cwd=dest,
@@ -275,6 +275,8 @@ def _verify_vrm_runtime(root,out,export_report,env):
         raise RuntimeError("VRM runtime report invalid")
     if r.get("facial",{}).get("passed") is not True or r["facial"].get("version")!=export_report["vrm_version_requested"]:
         raise RuntimeError("Required facial expressions or lookAt failed")
+    from streaming_validation import verify_streaming_evidence
+    r["streaming_acceptance"]=verify_streaming_evidence(out,r,export_report["vrm_version_requested"])
     r["rig_acceptance"]=verify_rig_evidence(r,export_report["vrm_version_requested"],export_report["inspection"]["spring_bone"]["chains"])
     r["deformation_sweep"]=verify_deformation_sweep(r["rig"])
     from job_diagnostics import atomic_json

@@ -7,6 +7,9 @@ on:
       - 'vrm-rig-check.mjs'
       - 'vrm-spring-check.mjs'
       - 'vrm-mesh-check.mjs'
+      - 'vrm-streaming-check.mjs'
+      - 'streaming_validation.py'
+      - 'tests/test_streaming_validation.py'
       - 'physics_repair.py'
       - 'runtime_validation.py'
       - 'tests/test_physics_repair.py'
@@ -52,6 +55,7 @@ jobs:
             runtime-report.json
             face-landmark-report.json
             stage12-face-evidence/*.png
+            stage12-streaming-evidence/*.png
   legacy:
     runs-on: ubuntu-24.04
     steps:
@@ -81,6 +85,7 @@ jobs:
           path: |
             legacy/runtime-report.json
             legacy/stage12-face-evidence/*.png
+            legacy/stage12-streaming-evidence/*.png
 
   all-dynamic-frames:
     strategy:
@@ -111,10 +116,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: python -m unittest discover -s tests -p 'test_streaming_validation.py' -v
+      - name: Validate streaming render evidence and format
+        run: python -c 'import json; from streaming_validation import verify_streaming_evidence; print(verify_streaming_evidence(".",json.load(open("full-report.json",encoding="utf8")), ${{ matrix.version }}))'
       - name: Verify complete per-pair and self-mesh evidence
         run: python -c 'import json; from runtime_validation import verify_full_mesh_evidence; print(verify_full_mesh_evidence(json.load(open("full-report.json",encoding="utf8"))))'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: full-runtime-vrm${{ matrix.version }}
-          path: full-report.json
+          path: |
+            full-report.json
+            stage12-streaming-evidence/*.png
