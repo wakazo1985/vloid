@@ -2,12 +2,12 @@ name: R09 native generation attempt (Windows cloud)
 on:
   push:
     branches: [r09-preflight-verification]
-    paths: ['.github/workflows/r09-native-attempt.yml','tests/r09_native_attempt.py']
+    paths: ['.github/workflows/r09-native-attempt.yml','tests/r09_native_attempt.py','setup-ai.ps1']
   workflow_dispatch:
 jobs:
   native:
     runs-on: windows-latest
-    timeout-minutes: 100
+    timeout-minutes: 155
     steps:
       - uses: actions/checkout@v4
       - name: Record actual runner hardware
@@ -68,11 +68,11 @@ jobs:
           Get-Content $dest
       - name: Actual local AI model and runtime setup
         shell: powershell
-        timeout-minutes: 30
+        timeout-minutes: 60
         run: ./setup-ai.ps1
       - name: Actual photo to native VROID and VRM through Jobs.start
         shell: pwsh
-        timeout-minutes: 40
+        timeout-minutes: 65
         run: |
           & ./runtime/venv/Scripts/python.exe tests/r09_native_attempt.py
           exit $LASTEXITCODE
